@@ -47,3 +47,22 @@ cannot be reached, the status says why.
 ### Layout
 
 ## Limits and troubleshooting
+
+### Devices
+
+The daemon finds the M575 (by `m575.usb_id` in the settings, `046d:b027`) and the Voyager by
+itself, and picks them up again without a restart when the M575 wakes from sleep (within about a
+second) or the Voyager is plugged in again. A change to `m575.usb_id` takes effect after a restart
+of the daemon.
+
+- **M575 "found but not readable (udev rule installed?)"**: its event node is root's. Install the
+  rule shipped in `packaging/`, then switch the M575 off and on:
+
+  ```sh
+  sudo cp packaging/70-poorigator.rules /etc/udev/rules.d/
+  sudo udevadm control --reload-rules && sudo udevadm trigger
+  ```
+
+- **Voyager stays disconnected while plugged in**: the daemon's log
+  (`journalctl --user -u poorigator`) says why it cannot open it. Keymapp and Oryx need ZSA's own
+  udev rule, and so does poorigator.

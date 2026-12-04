@@ -87,6 +87,9 @@ pub enum Event {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Status {
     pub m575_connected: Option<bool>,
+    /// Why a found M575 is not open, such as "found but not readable (udev rule installed?)".
+    /// `null` when it is open or not found.
+    pub m575_problem: Option<String>,
     pub voyager_connected: Option<bool>,
     /// Never saved: every start is "regular".
     pub active_profile: Profile,

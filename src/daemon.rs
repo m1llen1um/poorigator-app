@@ -10,7 +10,10 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::Duration;
 
+use zapp_core::HidEvent;
+
 use crate::config::{self, Config, Section};
+use crate::devices::{m575, voyager};
 use crate::ipc::{self, Event, Profile, Request, Status};
 use crate::rotation::{self, Hyprland};
 
@@ -35,11 +38,32 @@ impl Paths {
 /// Everything that reaches the core. A new source adds a variant here and an arm in
 /// `Core::handle`.
 pub enum Msg {
-    Connected { client: usize, stream: UnixStream },
-    Request { client: usize, request: Request },
-    BadLine { client: usize, error: String },
-    Disconnected { client: usize },
+    Connected {
+        client: usize,
+        stream: UnixStream,
+    },
+    Request {
+        client: usize,
+        request: Request,
+    },
+    BadLine {
+        client: usize,
+        error: String,
+    },
+    Disconnected {
+        client: usize,
+    },
     HyprlandReloaded,
+    /// The M575's state, sent on every (re)scan. `problem` says why a found M575 is not open.
+    M575 {
+        connected: bool,
+        problem: Option<String>,
+    },
+    /// The ball, the wheel and the buttons (`EV_REL`, `EV_KEY`).
+    M575Input(evdev::InputEvent),
+    /// A connection to the Voyager is open; it ends with `Voyager(HidEvent::Disconnected)`.
+    VoyagerConnected,
+    Voyager(HidEvent),
 }
 
 /// Runs until killed. Fails when another daemon answers on the socket.
@@ -57,9 +81,20 @@ pub fn run(paths: &Paths) -> Result<(), String> {
             rotation::watch_reloads(&dir, || tx.send(Msg::HyprlandReloaded).is_ok())
         });
     }
+    // Tests set it, so a test daemon never opens the real devices.
+    let watch = std::env::var_os("POORIGATOR_NO_DEVICES").is_none();
+    let voyager = watch.then(|| {
+        let (usb_id, core) = (config.m575.usb_id.clone(), tx.clone());
+        thread::spawn(move || m575::watch(usb_id, core));
+        voyager::start(tx.clone())
+    });
     thread::spawn(move || accept(listener, tx));
     let hyprland = rotation::Socket(paths.hyprland.clone());
-    Core::new(config, paths.config.clone(), problem, hyprland).run(rx);
+    let mut core = Core::new(config, paths.config.clone(), problem, hyprland);
+    core.voyager = voyager;
+    core.status.m575_connected = watch.then_some(false);
+    core.status.voyager_connected = watch.then_some(false);
+    core.run(rx);
     Ok(())
 }
 
@@ -114,6 +149,8 @@ struct Core<H> {
     status: Status,
     windows: HashMap<usize, UnixStream>,
     hyprland: H,
+    /// Card 11 switches the Voyager's layer through it. `None` when the devices are not watched.
+    voyager: Option<voyager::Commands>,
 }
 
 impl<H: Hyprland> Core<H> {
@@ -128,6 +165,7 @@ impl<H: Hyprland> Core<H> {
             },
             windows: HashMap::new(),
             hyprland,
+            voyager: None,
         };
         core.apply(core.config.profiles.regular);
         core
@@ -166,6 +204,63 @@ impl<H: Hyprland> Core<H> {
                 }
                 self.push_status();
             }
+            Msg::M575 { connected, problem } => {
+                let changed = self.status.m575_connected != Some(connected)
+                    || self.status.m575_problem != problem;
+                if changed {
+                    let state = if connected {
+                        "connected"
+                    } else {
+                        "disconnected"
+                    };
+                    let why = problem.as_deref().map(|p| format!(": {p}"));
+                    eprintln!("poorigator daemon: M575 {state}{}", why.unwrap_or_default());
+                    self.status.m575_connected = Some(connected);
+                    self.status.m575_problem = problem;
+                    self.push_status();
+                }
+            }
+            Msg::M575Input(_) => {} // cards 11 and 12 use the ball
+            Msg::VoyagerConnected => {
+                eprintln!("poorigator daemon: Voyager connected");
+                self.status.voyager_connected = Some(true);
+                self.push_status();
+            }
+            Msg::Voyager(event) => self.voyager_event(event),
+        }
+    }
+
+    fn voyager_event(&mut self, event: HidEvent) {
+        match event {
+            HidEvent::Key {
+                column,
+                row,
+                pressed,
+            } => self.broadcast(&Event::Key {
+                column,
+                row,
+                pressed,
+            }),
+            HidEvent::LayerChanged(index) => {
+                self.status.layer = Some(index);
+                self.broadcast(&Event::Layer { index });
+                self.push_status();
+            }
+            HidEvent::FirmwareVersion {
+                layout_id,
+                revision_id,
+            } => {
+                self.status.layout_id = Some(layout_id);
+                self.status.layout_revision = Some(revision_id);
+                self.push_status();
+            }
+            HidEvent::Disconnected => {
+                eprintln!("poorigator daemon: Voyager disconnected");
+                self.status.voyager_connected = Some(false);
+                self.status.layer = None; // the layout id stays: the last layout seen
+                self.push_status();
+            }
+            _ => {}
         }
     }
 
@@ -302,7 +397,9 @@ fn write_or_close(stream: &mut UnixStream, line: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::devices::voyager::{Input, fake};
     use std::fs;
+    use zapp_core::{HidConnection, ZappError};
 
     struct Fake {
         sent: Vec<String>,
@@ -490,5 +587,63 @@ mod tests {
         core.hyprland.reply = Ok("ok".into());
         core.handle(Msg::HyprlandReloaded);
         assert_eq!(core.status().rotation_problem, None);
+    }
+
+    #[test]
+    fn voyager_events_from_a_scripted_link_reach_the_status_and_the_windows() {
+        let (tx, rx) = mpsc::channel();
+        let (keyboard, _written, link) = fake::voyager();
+        let mut link = Some(link);
+        let (inputs_tx, inputs) = mpsc::channel();
+        thread::spawn(move || {
+            voyager::run(inputs, tx, move |_| {
+                let link = link.take().ok_or(ZappError::NoKeyboardFound)?;
+                Ok(HidConnection::over(link))
+            })
+        });
+        inputs_tx.send(Input::Plugged { pid: 0x1977 }).unwrap();
+        keyboard
+            .send(fake::report(fake::EVT_FIRMWARE_VERSION, b"abcd/efgh"))
+            .unwrap();
+        keyboard
+            .send(fake::report(fake::EVT_LAYER_CHANGE, &[2]))
+            .unwrap();
+        keyboard
+            .send(fake::report(fake::EVT_KEY_PRESSED, &[3, 1]))
+            .unwrap();
+
+        let mut core = core("voyager", "ok");
+        let (window, theirs) = UnixStream::pair().unwrap();
+        theirs
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        core.handle(Msg::Connected {
+            client: 0,
+            stream: window,
+        });
+        // Connected, then the three events.
+        for _ in 0..4 {
+            let msg = rx.recv_timeout(Duration::from_secs(2));
+            core.handle(msg.expect("a message from the Voyager"));
+        }
+
+        let status = core.status();
+        assert_eq!(status.voyager_connected, Some(true));
+        assert_eq!(status.layer, Some(2));
+        assert_eq!(status.layout_id.as_deref(), Some("abcd"));
+        assert_eq!(status.layout_revision.as_deref(), Some("efgh"));
+        let mut lines = BufReader::new(theirs).lines();
+        let mut seen = Vec::new();
+        while !matches!(seen.last(), Some(Event::Key { .. })) {
+            let line = lines.next().expect("a line").expect("a line in time");
+            seen.push(serde_json::from_str::<Event>(&line).unwrap());
+        }
+        assert!(seen.contains(&Event::Layer { index: 2 }), "{seen:?}");
+        let key = Event::Key {
+            column: 3,
+            row: 1,
+            pressed: true,
+        };
+        assert_eq!(seen.last(), Some(&key));
     }
 }

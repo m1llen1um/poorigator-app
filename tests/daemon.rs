@@ -35,6 +35,7 @@ impl Folder {
             .env("XDG_RUNTIME_DIR", self.0.join("run"))
             // No Hyprland under run/: the angle never reaches the real one.
             .env("HYPRLAND_INSTANCE_SIGNATURE", "test")
+            .env("POORIGATOR_NO_DEVICES", "1")
             .stdout(Stdio::null())
             .stderr(Stdio::piped());
         cmd

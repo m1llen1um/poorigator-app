@@ -2,5 +2,6 @@
 
 pub mod config;
 pub mod daemon;
+pub mod devices;
 pub mod ipc;
 pub mod rotation;
