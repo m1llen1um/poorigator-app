@@ -1,0 +1,20 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    # Linux only: evdev, uinput and hidraw.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      # hidapi (through zapp-core) builds its hidraw backend against libudev.
+      - run: sudo apt-get update && sudo apt-get install -y libudev-dev
+      - run: scripts/gate.sh

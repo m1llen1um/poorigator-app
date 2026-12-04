@@ -1,0 +1,21 @@
+[package]
+name = "poorigator"      # bin poorigator, lib poorigator
+version = "0.1.0"
+edition = "2024"
+description = "A poor man's Navigator for the ZSA Voyager, powered by a Logitech M575"
+license = "MIT"
+
+[lib]
+name = "poorigator"
+
+[[bin]]
+name = "poorigator"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4.6.10", features = ["derive"] }
+evdev = "0.13.2"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+toml = "1.2.3"
+zapp-core = { git = "https://github.com/zsa/zapp", rev = "e0fbf2e1ed3952090c4d71c815708b420583a205", version = "0.1.1" }
