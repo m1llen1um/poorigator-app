@@ -244,6 +244,23 @@ mod tests {
     }
 
     #[test]
+    fn the_user_guide_names_every_setting() {
+        let guide = include_str!("../docs/usage.md");
+        let mut config = Config::default();
+        // Unset fields are left out of the file: set them, so they are checked too.
+        config.mouse_layer.layer = Some(0);
+        config.mouse_layer.key = Some(Key { column: 0, row: 0 });
+        config.scroll.key = config.mouse_layer.key;
+        let sections = toml::Table::try_from(&config).unwrap();
+        for (section, fields) in &sections {
+            for field in fields.as_table().unwrap().keys() {
+                let name = format!("{section}.{field}");
+                assert!(guide.contains(&name), "docs/usage.md does not name {name}");
+            }
+        }
+    }
+
+    #[test]
     fn scroll_speed_out_of_range_is_refused() {
         for speed in [0.0, -1.0, 101.0, f64::NAN] {
             let mut config = Config::default();
