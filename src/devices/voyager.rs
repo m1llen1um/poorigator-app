@@ -21,11 +21,20 @@ const POLL: Duration = Duration::from_millis(5);
 /// doubling up to the max; back to the min once the link delivers an event.
 const MIN_BACKOFF: Duration = Duration::from_secs(1);
 const MAX_BACKOFF: Duration = Duration::from_secs(60);
+/// zapp's reader writes queued commands once per 20 ms poll, and `close` stops it without writing
+/// the rest (SPEC S1), so the link stays open this long after the last command.
+const FLUSH: Duration = Duration::from_millis(50);
+/// The longest a stopping daemon waits for the link to close.
+const CLOSE_WAIT: Duration = Duration::from_millis(500);
 
 pub(crate) enum Input {
-    Plugged { pid: u16 },
+    Plugged {
+        pid: u16,
+    },
     Unplugged,
     SetLayer([u8; 2]),
+    /// Close the link once the commands before this are written, then end; `done` hears it.
+    Close(Sender<()>),
 }
 
 /// The command path to the Voyager. A command sent while it is away is dropped.
@@ -36,6 +45,15 @@ impl Commands {
     /// `CMD_SET_LAYER`: `[1, layer]` when `on`, else `[0, layer]`.
     pub fn set_layer(&self, on: bool, layer: u8) {
         let _ = self.0.send(Input::SetLayer([on.into(), layer]));
+    }
+
+    /// Writes the commands sent before, closes the link and ends the Voyager thread. Waits at
+    /// most `CLOSE_WAIT`, so a stuck link cannot hold up the daemon's exit.
+    pub fn close(self) {
+        let (done, closed) = mpsc::channel();
+        if self.0.send(Input::Close(done)).is_ok() {
+            let _ = closed.recv_timeout(CLOSE_WAIT);
+        }
     }
 }
 
@@ -144,6 +162,14 @@ pub(crate) fn run(
                 if let Some(link) = &conn {
                     link.send(CMD_SET_LAYER, &params);
                 }
+            }
+            Ok(Input::Close(done)) => {
+                if let Some(link) = conn.take() {
+                    thread::sleep(FLUSH);
+                    link.close();
+                }
+                let _ = done.send(());
+                return;
             }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,

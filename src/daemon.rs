@@ -11,6 +11,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use evdev::{EventSummary, RelativeAxisCode};
+use signal_hook::consts::{SIGINT, SIGTERM};
+use signal_hook::iterator::Signals;
 use zapp_core::HidEvent;
 
 use crate::config::{self, Config, Section};
@@ -68,10 +70,15 @@ pub enum Msg {
     /// A connection to the Voyager is open; it ends with `Voyager(HidEvent::Disconnected)`.
     VoyagerConnected,
     Voyager(HidEvent),
+    /// SIGTERM or SIGINT: the core loop ends.
+    Stop,
 }
 
-/// Runs until killed. Fails when another daemon answers on the socket.
+/// Runs until SIGTERM or SIGINT. Fails when another daemon answers on the socket.
 pub fn run(paths: &Paths) -> Result<(), String> {
+    // Caught before the socket answers, so a daemon seen running always stops cleanly.
+    let mut signals =
+        Signals::new([SIGTERM, SIGINT]).map_err(|e| format!("cannot catch SIGTERM: {e}"))?;
     let listener = bind(&paths.socket)?;
     eprintln!("poorigator daemon: listening on {}", paths.socket.display());
     let (config, problem) = config::load_or_create(&paths.config);
@@ -79,6 +86,12 @@ pub fn run(paths: &Paths) -> Result<(), String> {
         eprintln!("poorigator daemon: {problem}");
     }
     let (tx, rx) = mpsc::channel();
+    let stop = tx.clone();
+    thread::spawn(move || {
+        for _ in signals.forever() {
+            let _ = stop.send(Msg::Stop);
+        }
+    });
     if let Some(dir) = paths.hyprland.clone() {
         let tx = tx.clone();
         thread::spawn(move || {
@@ -198,10 +211,15 @@ impl<H: Hyprland> Core<H> {
                 d.saturating_duration_since(Instant::now())
             });
             match rx.recv_timeout(wait) {
+                Ok(Msg::Stop) | Err(RecvTimeoutError::Disconnected) => break,
                 Ok(msg) => self.handle(msg),
                 Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => return,
             }
+        }
+        // Leave the Voyager on its own layer (card 18); dropping `self.scroll` lets the M575 go.
+        self.set_layer(self.mouse_layer.stop());
+        if let Some(voyager) = self.voyager.take() {
+            voyager.close();
         }
     }
 
@@ -270,6 +288,7 @@ impl<H: Hyprland> Core<H> {
                 self.push_status();
             }
             Msg::Voyager(event) => self.voyager_event(event),
+            Msg::Stop => {} // `run` ends on it before calling this
         }
     }
 
@@ -759,6 +778,54 @@ mod tests {
         assert_eq!(set_layer.next(), Some([1, 3]));
         assert_eq!(set_layer.next(), Some([1, 0]));
         assert!(moved.elapsed() >= Duration::from_millis(50));
+    }
+
+    #[test]
+    fn a_stop_writes_the_return_layer_before_the_link_closes() {
+        const WAIT: Duration = Duration::from_secs(2);
+        let (keyboard, written, link) = fake::voyager();
+        let mut link = Some(link);
+        let (voyager_tx, voyager_msgs) = mpsc::channel();
+        let (inputs_tx, inputs) = mpsc::channel();
+        thread::spawn(move || {
+            voyager::run(inputs, voyager_tx, move |_| {
+                let link = link.take().ok_or(ZappError::NoKeyboardFound)?;
+                Ok(HidConnection::over(link))
+            })
+        });
+        inputs_tx.send(Input::Plugged { pid: 0x1977 }).unwrap();
+
+        let mut core = core("stop", "ok");
+        core.voyager = Some(voyager::Commands(inputs_tx));
+        core.mouse_layer = MouseLayer::new(config::MouseLayer {
+            delay_ms: 60_000, // the timer never switches back here
+            layer: Some(3),
+            ..Default::default()
+        });
+        let (tx, rx) = mpsc::channel();
+        let running = thread::spawn(move || core.run(rx));
+        keyboard
+            .send(fake::report(fake::EVT_LAYER_CHANGE, &[0]))
+            .unwrap();
+        for _ in 0..2 {
+            tx.send(voyager_msgs.recv_timeout(WAIT).expect("a Voyager message"))
+                .unwrap();
+        }
+        tx.send(ball_x(20)).unwrap();
+        let set_layer =
+            |report: [u8; 32]| (report[0] == CMD_SET_LAYER).then_some([report[1], report[2]]);
+        let on = std::iter::from_fn(|| written.recv_timeout(WAIT).ok()).find_map(set_layer);
+        assert_eq!(on, Some([1, 3]));
+
+        tx.send(Msg::Stop).unwrap();
+        running.join().unwrap();
+        // The link is closed once its reader is joined, so everything it wrote is here.
+        let rest: Vec<_> = written.try_iter().filter_map(set_layer).collect();
+        assert_eq!(rest, [[1, 0]]);
+        assert!(
+            matches!(written.try_recv(), Err(mpsc::TryRecvError::Disconnected)),
+            "the link is closed"
+        );
     }
 
     #[test]

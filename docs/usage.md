@@ -284,8 +284,12 @@ not affected.
   not switch back.
 - When you release the hold key after mousing, the keyboard drops the layer for about 20 to 40 ms
   before the daemon puts it back, so a key pressed in that moment types from the layer below.
-- If the daemon stops or crashes, or loses its link to the Voyager, while the mouse layer is on,
-  the Voyager stays on it: tap the hold key, or unplug and plug in the Voyager, to leave it.
+- When the daemon stops (`systemctl --user stop poorigator`, logging out, Ctrl+C) while it holds
+  the mouse layer on, it switches back first, so the Voyager is left on its own layer. If you
+  hold the hold key at that moment, the keyboard drops the layer when you let go.
+- If the daemon crashes or is killed (`kill -9`), or loses its link to the Voyager, while the
+  mouse layer is on, the Voyager stays on it: tap the hold key, or unplug and plug in the
+  Voyager, to leave it.
 
 ### Scroll limits
 

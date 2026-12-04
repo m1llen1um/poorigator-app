@@ -161,6 +161,31 @@ fn second_daemon_exits_with_a_message() {
 }
 
 #[test]
+fn sigterm_and_sigint_stop_the_daemon_with_code_0() {
+    for signal in ["TERM", "INT"] {
+        let folder = Folder::new(&format!("stop-{signal}"));
+        let (mut daemon, _w, _r) = start(&folder);
+        let pid = daemon.0.id().to_string();
+        let kill = Command::new("kill")
+            .args([&format!("-{signal}"), &pid])
+            .status();
+        assert!(kill.unwrap().success());
+        let sent = Instant::now();
+        let status = loop {
+            if let Some(status) = daemon.0.try_wait().unwrap() {
+                break status;
+            }
+            assert!(
+                sent.elapsed() < Duration::from_secs(1),
+                "SIG{signal}: still running"
+            );
+            sleep(Duration::from_millis(10));
+        };
+        assert_eq!(status.code(), Some(0), "SIG{signal}");
+    }
+}
+
+#[test]
 fn stale_socket_file_is_replaced() {
     let folder = Folder::new("stale");
     drop(UnixListener::bind(folder.socket()).unwrap());

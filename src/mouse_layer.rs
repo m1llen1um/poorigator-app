@@ -140,6 +140,13 @@ impl MouseLayer {
         self.active.as_ref().and_then(|a| a.deadline)
     }
 
+    /// The daemon stops: the layer to send so the Voyager is left as it is without the daemon. Only
+    /// a mouse layer the daemon holds on goes back; a held hold key drops it on its release.
+    pub fn stop(&self) -> Option<u8> {
+        let active = self.active.as_ref().filter(|_| !self.key_down)?;
+        Some(active.return_to)
+    }
+
     /// The Voyager went away: forget everything, send nothing.
     pub fn reset(&mut self) {
         *self = MouseLayer::new(self.settings.clone());
@@ -317,6 +324,35 @@ mod tests {
             None,
             "no layer known yet"
         );
+    }
+
+    #[test]
+    fn a_stop_with_the_mouse_layer_on_switches_back() {
+        let (switched, _) = active();
+        assert_eq!(switched.stop(), Some(0), "switched on by the ball");
+        let (mut reapplied, t0) = machine(2);
+        reapplied.key(t0, KEY, true);
+        assert_eq!(reapplied.layer(t0, 3), None);
+        assert_eq!(reapplied.motion(t0 + ms(100), 11, 0), None);
+        reapplied.key(t0 + ms(1000), KEY, false);
+        assert_eq!(reapplied.layer(t0 + ms(1000), 2), Some(3));
+        assert_eq!(reapplied.stop(), Some(2), "re-applied after the release");
+    }
+
+    #[test]
+    fn a_stop_with_the_hold_key_down_sends_nothing() {
+        let (mut machine, t0) = active();
+        machine.key(t0 + ms(100), KEY, true);
+        assert_eq!(machine.stop(), None);
+    }
+
+    #[test]
+    fn a_stop_when_idle_sends_nothing() {
+        let (idle, _) = machine(0);
+        assert_eq!(idle.stop(), None);
+        let (mut back, t0) = active();
+        assert_eq!(back.tick(t0 + ms(650)), Some(0));
+        assert_eq!(back.stop(), None, "already switched back");
     }
 
     #[test]
