@@ -17,7 +17,8 @@ use crate::daemon::Msg;
 /// connection's events and our commands cannot be waited on together (`HidConnection` is not
 /// `Sync`); own the hidapi link (SPEC S1 "Latency") if card 11's layer switch feels late.
 const POLL: Duration = Duration::from_millis(5);
-/// Waits between tries at a Voyager that is plugged in but will not open, doubling up to the max.
+/// Waits between tries at a Voyager that is plugged in but will not open or whose link breaks,
+/// doubling up to the max; back to the min once the link delivers an event.
 const MIN_BACKOFF: Duration = Duration::from_secs(1);
 const MAX_BACKOFF: Duration = Duration::from_secs(60);
 
@@ -105,13 +106,17 @@ pub(crate) fn run(
                 Some(HidEvent::Disconnected) => conn = None,
                 None if link.is_closed() => conn = None, // its reader ended without a word
                 Some(event) => {
+                    backoff = MIN_BACKOFF; // the link works
                     let _ = core.send(Msg::Voyager(event));
                 }
                 None => {}
             }
-            // Still plugged in: the open below starts a new connection.
+            // Still plugged in: the open below starts a new connection after the back-off, so a
+            // link that breaks at once (a failing write) is not reopened in a tight loop.
             if conn.is_none() {
                 let _ = core.send(Msg::Voyager(HidEvent::Disconnected));
+                next_try = Instant::now() + backoff;
+                backoff = (backoff * 2).min(MAX_BACKOFF);
             }
         }
 
@@ -151,7 +156,6 @@ pub(crate) fn run(
                 Ok(link) => {
                     conn = Some(link);
                     grace.reset();
-                    backoff = MIN_BACKOFF;
                     let _ = core.send(Msg::VoyagerConnected);
                 }
                 // A Voyager that just appeared refuses until udev has set up its hidraw node.
@@ -170,7 +174,7 @@ pub(crate) fn run(
 
 #[cfg(test)]
 pub(crate) mod fake {
-    //! A Voyager played by the test over zapp's `ReportLink`, as in `tests/zapp_link.rs`.
+    //! A Voyager played by the test over zapp's `ReportLink`.
 
     use std::io;
     use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -268,5 +272,18 @@ mod tests {
             msgs.recv_timeout(ACCESS_RETRY * 2).is_err(),
             "opened while unplugged"
         );
+    }
+
+    #[test]
+    fn a_link_that_breaks_at_once_is_not_reopened_in_a_loop() {
+        let (core, msgs) = mpsc::channel();
+        let (tx, inputs) = mpsc::channel();
+        thread::spawn(move || run(inputs, core, |_| Ok(HidConnection::over(fake::voyager().2))));
+        tx.send(Input::Plugged { pid: 0x1977 }).unwrap();
+        thread::sleep(MIN_BACKOFF / 2);
+        let opened = msgs
+            .try_iter()
+            .filter(|m| matches!(m, Msg::VoyagerConnected));
+        assert_eq!(opened.count(), 1);
     }
 }

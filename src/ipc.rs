@@ -52,9 +52,9 @@ pub enum Request {
     /// Replaces one whole section and saves the file. Replied with `config`, and `status` is
     /// pushed to every window.
     SetConfig { section: Section },
-    /// Applies the angle (wrapped into 0-359). `preview: true` (dragging the dial) saves nothing;
-    /// `false` also saves it into the active profile. Replied with `status`, which is pushed to
-    /// the other windows.
+    /// Applies the angle (wrapped into 0-359). `preview: true` (dragging the dial) saves nothing
+    /// and is replied with `status`, which is pushed to the other windows. `false` is
+    /// `save_profile` for the active profile, replied like it.
     SetAngle { degrees: i32, preview: bool },
     /// Applies the profile's saved angle and makes it active. Replied like `set_angle`.
     SelectProfile { name: Profile },
@@ -77,8 +77,6 @@ pub enum Event {
     Key { column: u8, row: u8, pressed: bool },
     /// Pushed: the Voyager's active layer changed.
     Layer { index: u8 },
-    /// Reply to a request that a later card implements.
-    NotImplemented,
     /// Reply to a request that failed or could not be read.
     Error { message: String },
 }
