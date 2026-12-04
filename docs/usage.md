@@ -65,7 +65,8 @@ the ball has been still for the delay (650 ms by default) the daemon switches ba
 you were on. If you hold the mouse layer's hold key (a stock Oryx "hold for layer" key) the layer
 stays while it is down, and after mousing it stays for the delay once you let go.
 
-Set it in the Mouse layer tab (or `[mouse_layer]` in the settings file):
+Set it in the Mouse layer tab (or `[mouse_layer]` in the settings file), or pick the layer and the
+hold key by clicking them in the Layout tab:
 
 - **Mouse layer**: the layer's number, counting from 0. Unset, the feature is idle.
 - **Hold key**: the key's column and row on the keyboard's matrix. Optional: without it the ball
@@ -85,6 +86,28 @@ pressed in that moment types from the layer below.
 ### Scroll
 
 ### Layout
+
+The Voyager's layout as Oryx draws it: every key with its label and color, one tab per layer with
+Oryx's layer titles. The window downloads the revision the Voyager reports from Oryx, without a
+login, so the layout must be public in Oryx. Each revision is downloaded once and kept in
+`~/.cache/poorigator/layouts/<layout id>/` (or under `$XDG_CACHE_HOME`). When Oryx cannot be
+reached, the newest kept revision is shown with a note that it may be old. A layout Oryx does not
+find, or a private one, shows "make it public in Oryx": do that, then click "Try again". Flashing a
+new revision refreshes the view once the Voyager reports it.
+
+The view follows the keyboard: it shows the layer the Voyager is on, and keys light up while held.
+Clicking another layer tab shows that layer until the Voyager's layer changes again.
+
+Picking, instead of typing numbers in the Mouse layer and Scroll tabs:
+
+- **Use as mouse layer** makes the shown layer the mouse layer (`mouse_layer.layer`).
+- **Pick mouse-layer key**, then a click on a key, makes it the mouse layer's hold key
+  (`mouse_layer.key`).
+- **Pick scroll key**, then a click on a key, sets `scroll.key`.
+
+A click on the pick button again cancels it. The mouse layer's tab and the picked keys carry a
+small badge: M for the mouse layer and its key, S for the scroll key. A key is picked by its
+position, so its badge shows on every layer.
 
 ## Limits and troubleshooting
 

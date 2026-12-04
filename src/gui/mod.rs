@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use eframe::egui;
 
-use crate::config::Config;
+use crate::config::{Config, Key};
 use crate::ipc::{self, Event, Profile, Request, Status, Writer};
 
 pub const NOT_RUNNING: &str =
@@ -42,6 +42,7 @@ pub fn run() -> Result<(), String> {
             Ok(Box::new(App {
                 link: Link::start(socket, move || ctx.request_repaint()),
                 tab: Tab::Rotation,
+                layout: layout::State::default(),
             }))
         }),
     )
@@ -57,6 +58,8 @@ pub struct Link {
     pub status: Option<Status>,
     /// The daemon's settings; `None` while not connected.
     pub config: Option<Config>,
+    /// Voyager keys held down now, from `key` events.
+    pub pressed: Vec<Key>,
 }
 
 enum Update {
@@ -77,6 +80,7 @@ impl Link {
             problem: None,
             status: None,
             config: None,
+            pressed: Vec::new(),
         }
     }
 
@@ -93,12 +97,24 @@ impl Link {
                     self.problem = Some(problem);
                     self.status = None;
                     self.config = None;
+                    self.pressed.clear();
                 }
                 Update::Event(Event::Status(status)) => self.status = Some(status),
                 Update::Event(Event::Config(config)) => self.config = Some(config),
                 Update::Event(Event::Layer { index }) => {
                     if let Some(status) = &mut self.status {
                         status.layer = Some(index);
+                    }
+                }
+                Update::Event(Event::Key {
+                    column,
+                    row,
+                    pressed,
+                }) => {
+                    let key = Key { column, row };
+                    self.pressed.retain(|k| *k != key);
+                    if pressed {
+                        self.pressed.push(key);
                     }
                 }
                 Update::Event(_) => {}
@@ -194,6 +210,7 @@ enum Tab {
 struct App {
     link: Link,
     tab: Tab,
+    layout: layout::State,
 }
 
 impl eframe::App for App {
@@ -231,7 +248,7 @@ impl eframe::App for App {
             Tab::Rotation => rotation::show(ui, &mut self.link),
             Tab::MouseLayer => mouse_layer::show(ui, &mut self.link),
             Tab::Scroll => scroll::show(ui, &mut self.link),
-            Tab::Layout => layout::show(ui, &mut self.link),
+            Tab::Layout => layout::show(ui, &mut self.link, &mut self.layout),
         });
     }
 }
