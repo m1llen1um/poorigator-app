@@ -30,6 +30,15 @@ rotation profile is not saved: every start is "regular".
 
 ## First run
 
+Run `poorigator` (or pick it in the app launcher) to open the window. The window only talks to
+the daemon; it never opens a device itself. Without a daemon it shows a banner: start it with
+`systemctl --user start poorigator`, and the banner goes away within a few seconds, without
+reopening the window.
+
+The status bar at the bottom shows whether the M575 and the Voyager are connected, the active
+rotation profile and the Voyager's current layer. The window's class and app id are
+`poorigator`, for Hyprland window rules.
+
 ## The tabs
 
 ### Rotation

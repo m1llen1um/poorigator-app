@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=poorigator
+Comment=Rotation, mouse layer and ball scrolling for the ZSA Voyager and the Logitech M575
+Exec=poorigator
+Icon=input-mouse
+Terminal=false
+Categories=Settings;HardwareSettings;
+StartupWMClass=poorigator

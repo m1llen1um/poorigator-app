@@ -21,6 +21,11 @@ fn daemon_help_describes_the_background_mode() {
 }
 
 #[test]
-fn no_subcommand_exits_cleanly_until_the_window_is_built() {
-    assert!(run(&[]).contains("window"));
+fn window_without_a_runtime_folder_fails_before_opening() {
+    let out = Command::new(env!("CARGO_BIN_EXE_poorigator"))
+        .env_remove("XDG_RUNTIME_DIR")
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("XDG_RUNTIME_DIR is not set"));
 }

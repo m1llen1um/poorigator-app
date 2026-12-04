@@ -15,6 +15,7 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-      # hidapi (through zapp-core) builds its hidraw backend against libudev.
+      # hidapi (through zapp-core) builds its hidraw backend against libudev. eframe needs no
+      # package: Wayland, X11, xkbcommon and fontconfig are loaded at run time (dlopen).
       - run: sudo apt-get update && sudo apt-get install -y libudev-dev
       - run: scripts/gate.sh
