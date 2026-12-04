@@ -60,6 +60,28 @@ wheel the other way, and the tab says so.
 
 ### Mouse layer
 
+Moving the M575's ball switches the Voyager to your mouse layer, the way a Navigator does. Once
+the ball has been still for the delay (650 ms by default) the daemon switches back to the layer
+you were on. If you hold the mouse layer's hold key (a stock Oryx "hold for layer" key) the layer
+stays while it is down, and after mousing it stays for the delay once you let go.
+
+Set it in the Mouse layer tab (or `[mouse_layer]` in the settings file):
+
+- **Mouse layer**: the layer's number, counting from 0. Unset, the feature is idle.
+- **Hold key**: the key's column and row on the keyboard's matrix. Optional: without it the ball
+  alone switches the layer. A Voyager key press shows its column and row in the daemon's `key`
+  events (`nc -U "$XDG_RUNTIME_DIR/poorigator.sock"`).
+- **Delay**: how long the layer stays after the ball stops.
+- **Threshold**: how far the ball must move, in its own counts along one axis within 100 ms,
+  before the layer switches (default 10, as QMK's auto mouse layer). Raise it if a bump of the
+  ball switches the layer.
+
+Limits: switching back restores one layer, so if two layers were on (a toggled layer under a held
+one) only the top one comes back. Pressing another layer key while on the mouse layer hands
+control back to you: the daemon does not switch back. When you release the hold key after mousing,
+the keyboard drops the layer for about 20 to 40 ms before the daemon puts it back, so a key
+pressed in that moment types from the layer below.
+
 ### Scroll
 
 ### Layout

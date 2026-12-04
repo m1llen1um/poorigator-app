@@ -6,15 +6,17 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::Shutdown;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use evdev::{EventSummary, RelativeAxisCode};
 use zapp_core::HidEvent;
 
 use crate::config::{self, Config, Section};
 use crate::devices::{m575, voyager};
 use crate::ipc::{self, Event, Profile, Request, Status};
+use crate::mouse_layer::MouseLayer;
 use crate::rotation::{self, Hyprland};
 
 /// Where the daemon keeps its files. Tests point these at a temporary folder.
@@ -149,15 +151,15 @@ struct Core<H> {
     status: Status,
     windows: HashMap<usize, UnixStream>,
     hyprland: H,
-    /// Card 11 switches the Voyager's layer through it. `None` when the devices are not watched.
+    /// Switches the Voyager's layer. `None` when the devices are not watched.
     voyager: Option<voyager::Commands>,
+    mouse_layer: MouseLayer,
 }
 
 impl<H: Hyprland> Core<H> {
     /// Applies the "regular" angle: every start is "regular" (F2).
     fn new(config: Config, config_path: PathBuf, problem: Option<String>, hyprland: H) -> Self {
         let mut core = Core {
-            config,
             config_path,
             status: Status {
                 config_problem: problem,
@@ -166,14 +168,27 @@ impl<H: Hyprland> Core<H> {
             windows: HashMap::new(),
             hyprland,
             voyager: None,
+            mouse_layer: MouseLayer::new(config.mouse_layer.clone()),
+            config,
         };
         core.apply(core.config.profiles.regular);
         core
     }
 
+    /// The mouse layer's delay is a `recv_timeout` deadline.
     fn run(mut self, rx: Receiver<Msg>) {
-        for msg in rx {
-            self.handle(msg);
+        loop {
+            // Checked every turn, so a busy channel cannot hold the switch back.
+            let back = self.mouse_layer.tick(Instant::now());
+            self.set_layer(back);
+            let wait = (self.mouse_layer.deadline()).map_or(Duration::MAX, |d| {
+                d.saturating_duration_since(Instant::now())
+            });
+            match rx.recv_timeout(wait) {
+                Ok(msg) => self.handle(msg),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
         }
     }
 
@@ -220,7 +235,17 @@ impl<H: Hyprland> Core<H> {
                     self.push_status();
                 }
             }
-            Msg::M575Input(_) => {} // cards 11 and 12 use the ball
+            Msg::M575Input(event) => {
+                if let EventSummary::RelativeAxis(_, axis, value) = event.destructure() {
+                    let (dx, dy) = match axis {
+                        RelativeAxisCode::REL_X => (value, 0),
+                        RelativeAxisCode::REL_Y => (0, value),
+                        _ => return,
+                    };
+                    let layer = self.mouse_layer.motion(Instant::now(), dx, dy);
+                    self.set_layer(layer);
+                }
+            }
             Msg::VoyagerConnected => {
                 eprintln!("poorigator daemon: Voyager connected");
                 self.status.voyager_connected = Some(true);
@@ -236,12 +261,18 @@ impl<H: Hyprland> Core<H> {
                 column,
                 row,
                 pressed,
-            } => self.broadcast(&Event::Key {
-                column,
-                row,
-                pressed,
-            }),
+            } => {
+                let key = config::Key { column, row };
+                self.mouse_layer.key(Instant::now(), key, pressed);
+                self.broadcast(&Event::Key {
+                    column,
+                    row,
+                    pressed,
+                });
+            }
             HidEvent::LayerChanged(index) => {
+                let layer = self.mouse_layer.layer(Instant::now(), index);
+                self.set_layer(layer);
                 self.status.layer = Some(index);
                 self.broadcast(&Event::Layer { index });
                 self.push_status();
@@ -258,6 +289,7 @@ impl<H: Hyprland> Core<H> {
                 eprintln!("poorigator daemon: Voyager disconnected");
                 self.status.voyager_connected = Some(false);
                 self.status.layer = None; // the layout id stays: the last layout seen
+                self.mouse_layer.reset(); // nothing goes to a dead link
                 self.push_status();
             }
             _ => {}
@@ -296,8 +328,16 @@ impl<H: Hyprland> Core<H> {
         if let Err(message) = self.save(config) {
             return Event::Error { message };
         }
+        self.mouse_layer.settings = self.config.mouse_layer.clone();
         self.push_status();
         Event::Config(self.config.clone())
+    }
+
+    /// `CMD_SET_LAYER [1, layer]`: the firmware's `layer_move` (SPEC S1).
+    fn set_layer(&self, layer: Option<u8>) {
+        if let (Some(layer), Some(voyager)) = (layer, &self.voyager) {
+            voyager.set_layer(true, layer);
+        }
     }
 
     fn save_profile(&mut self, name: Profile, degrees: i32) -> Event {
@@ -342,10 +382,11 @@ impl<H: Hyprland> Core<H> {
     }
 
     fn status(&self) -> Status {
-        let mouse_layer = &self.config.mouse_layer;
-        let unset = mouse_layer.layer.is_none() || mouse_layer.key.is_none();
         Status {
-            mouse_layer_idle: unset.then(|| "the mouse layer or its key is not picked".into()),
+            // The hold key is optional: without it the ball alone switches the layer.
+            mouse_layer_idle: (self.config.mouse_layer.layer)
+                .is_none()
+                .then(|| "the mouse layer is not picked".into()),
             scroll_idle: self
                 .config
                 .scroll
@@ -398,7 +439,9 @@ fn write_or_close(stream: &mut UnixStream, line: &str) -> bool {
 mod tests {
     use super::*;
     use crate::devices::voyager::{Input, fake};
+    use evdev::{EventType, InputEvent};
     use std::fs;
+    use zapp_core::hid::CMD_SET_LAYER;
     use zapp_core::{HidConnection, ZappError};
 
     struct Fake {
@@ -645,5 +688,72 @@ mod tests {
             pressed: true,
         };
         assert_eq!(seen.last(), Some(&key));
+    }
+
+    fn ball_x(counts: i32) -> Msg {
+        let x = InputEvent::new(EventType::RELATIVE.0, RelativeAxisCode::REL_X.0, counts);
+        Msg::M575Input(x)
+    }
+
+    #[test]
+    fn ball_switches_the_voyager_to_the_mouse_layer_and_back_after_the_delay() {
+        const WAIT: Duration = Duration::from_secs(2);
+        let (keyboard, written, link) = fake::voyager();
+        let mut link = Some(link);
+        let (voyager_tx, voyager_msgs) = mpsc::channel();
+        let (inputs_tx, inputs) = mpsc::channel();
+        thread::spawn(move || {
+            voyager::run(inputs, voyager_tx, move |_| {
+                let link = link.take().ok_or(ZappError::NoKeyboardFound)?;
+                Ok(HidConnection::over(link))
+            })
+        });
+        inputs_tx.send(Input::Plugged { pid: 0x1977 }).unwrap();
+
+        let mut core = core("mouse-layer", "ok");
+        core.voyager = Some(voyager::Commands(inputs_tx));
+        core.mouse_layer = MouseLayer::new(config::MouseLayer {
+            delay_ms: 50,
+            layer: Some(3),
+            ..Default::default()
+        });
+        let (tx, rx) = mpsc::channel();
+        thread::spawn(move || core.run(rx));
+        keyboard
+            .send(fake::report(fake::EVT_LAYER_CHANGE, &[0]))
+            .unwrap();
+        // Connected and layer 0 reach the core before the ball moves.
+        for _ in 0..2 {
+            tx.send(voyager_msgs.recv_timeout(WAIT).expect("a Voyager message"))
+                .unwrap();
+        }
+        let moved = Instant::now();
+        tx.send(ball_x(20)).unwrap();
+
+        let mut set_layer = std::iter::from_fn(|| written.recv_timeout(WAIT).ok())
+            .filter(|report| report[0] == CMD_SET_LAYER)
+            .map(|report| [report[1], report[2]]);
+        assert_eq!(set_layer.next(), Some([1, 3]));
+        assert_eq!(set_layer.next(), Some([1, 0]));
+        assert!(moved.elapsed() >= Duration::from_millis(50));
+    }
+
+    #[test]
+    fn a_voyager_lost_while_the_mouse_layer_is_on_is_sent_nothing_more() {
+        let (tx, inputs) = mpsc::channel();
+        let mut core = core("mouse-layer-lost", "ok");
+        core.voyager = Some(voyager::Commands(tx));
+        core.mouse_layer = MouseLayer::new(config::MouseLayer {
+            layer: Some(3),
+            ..Default::default()
+        });
+        core.handle(Msg::Voyager(HidEvent::LayerChanged(0)));
+        core.handle(ball_x(-20));
+        assert!(matches!(inputs.try_recv(), Ok(Input::SetLayer([1, 3]))));
+
+        core.handle(Msg::Voyager(HidEvent::Disconnected));
+        assert_eq!(core.mouse_layer.deadline(), None, "no switch back pending");
+        core.handle(ball_x(-20));
+        assert!(inputs.try_recv().is_err());
     }
 }

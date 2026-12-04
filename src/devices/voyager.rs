@@ -30,7 +30,7 @@ pub(crate) enum Input {
 
 /// The command path to the Voyager. A command sent while it is away is dropped.
 #[derive(Clone)]
-pub struct Commands(Sender<Input>);
+pub struct Commands(pub(crate) Sender<Input>);
 
 impl Commands {
     /// `CMD_SET_LAYER`: `[1, layer]` when `on`, else `[0, layer]`.

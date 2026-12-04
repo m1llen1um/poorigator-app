@@ -19,7 +19,7 @@ voyager_mount = 0
 
 [mouse_layer]
 delay_ms = 650        # the Navigator's default
-threshold = 0         # placeholder; card 11 sets the real default after trying it
+threshold = 10        # ball counts in 100 ms, per axis (QMK's auto mouse default)
 # layer = 3           # unset until picked (card 11 or 14)
 # key = { column = 0, row = 0 }
 
@@ -102,7 +102,7 @@ impl Default for MouseLayer {
     fn default() -> Self {
         MouseLayer {
             delay_ms: 650,
-            threshold: 0,
+            threshold: 10,
             layer: None,
             key: None,
         }
