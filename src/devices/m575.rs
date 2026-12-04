@@ -3,6 +3,7 @@
 
 use std::fs;
 use std::io::{self, ErrorKind};
+use std::os::fd::AsFd;
 use std::path::Path;
 use std::sync::mpsc::Sender;
 use std::thread;
@@ -50,10 +51,10 @@ pub fn watch(usb_id: String, core: Sender<Msg>) {
     loop {
         let problem = match find(Path::new("/sys/class/input"), &usb_id) {
             None => None,
-            Some(node) => match Device::open(Path::new("/dev/input").join(&node)) {
-                Ok(device) => {
+            Some(node) => match open(&Path::new("/dev/input").join(&node)) {
+                Ok((device, file)) => {
                     let connected = Msg::M575 {
-                        connected: true,
+                        file: Some(Box::new(file)),
                         problem: None,
                     };
                     if core.send(connected).is_err() {
@@ -73,7 +74,7 @@ pub fn watch(usb_id: String, core: Sender<Msg>) {
         };
         if core
             .send(Msg::M575 {
-                connected: false,
+                file: None,
                 problem,
             })
             .is_err()
@@ -82,6 +83,15 @@ pub fn watch(usb_id: String, core: Sender<Msg>) {
         }
         thread::sleep(RESCAN);
     }
+}
+
+/// The device for `read`, and a second handle on the same open file for the core: a grab through
+/// it holds while `read` blocks, and ends when the node goes away (card 07). Close-on-exec, like
+/// every fd Rust opens, so no child process can keep the grab (spike S4).
+fn open(path: &Path) -> io::Result<(Device, Device)> {
+    let device = Device::open(path)?;
+    let file = Device::from_fd(device.as_fd().try_clone_to_owned()?)?;
+    Ok((device, file))
 }
 
 /// Forwards relative motion (ball and wheel) and buttons until the node goes away.

@@ -18,6 +18,7 @@ use crate::devices::{m575, voyager};
 use crate::ipc::{self, Event, Profile, Request, Status};
 use crate::mouse_layer::MouseLayer;
 use crate::rotation::{self, Hyprland};
+use crate::scroll::{self, Scroll};
 
 /// Where the daemon keeps its files. Tests point these at a temporary folder.
 pub struct Paths {
@@ -56,9 +57,10 @@ pub enum Msg {
         client: usize,
     },
     HyprlandReloaded,
-    /// The M575's state, sent on every (re)scan. `problem` says why a found M575 is not open.
+    /// The M575's state, sent on every (re)scan: `file` (a handle to grab it through) while it is
+    /// open, else `problem` says why a found M575 is not open.
     M575 {
-        connected: bool,
+        file: Option<Box<evdev::Device>>,
         problem: Option<String>,
     },
     /// The ball, the wheel and the buttons (`EV_REL`, `EV_KEY`).
@@ -94,6 +96,12 @@ pub fn run(paths: &Paths) -> Result<(), String> {
     let hyprland = rotation::Socket(paths.hyprland.clone());
     let mut core = Core::new(config, paths.config.clone(), problem, hyprland);
     core.voyager = voyager;
+    if watch {
+        match scroll::virtual_device() {
+            Ok(device) => core.scroll.out = Some(Box::new(device)),
+            Err(e) => core.scroll_problem = Some(format!("cannot create its virtual device: {e}")),
+        }
+    }
     core.status.m575_connected = watch.then_some(false);
     core.status.voyager_connected = watch.then_some(false);
     core.run(rx);
@@ -154,6 +162,9 @@ struct Core<H> {
     /// Switches the Voyager's layer. `None` when the devices are not watched.
     voyager: Option<voyager::Commands>,
     mouse_layer: MouseLayer,
+    scroll: Scroll,
+    /// Why scrolling cannot work even with the key picked (no virtual device).
+    scroll_problem: Option<String>,
 }
 
 impl<H: Hyprland> Core<H> {
@@ -169,6 +180,8 @@ impl<H: Hyprland> Core<H> {
             hyprland,
             voyager: None,
             mouse_layer: MouseLayer::new(config.mouse_layer.clone()),
+            scroll: Scroll::default(),
+            scroll_problem: None,
             config,
         };
         core.apply(core.config.profiles.regular);
@@ -219,7 +232,9 @@ impl<H: Hyprland> Core<H> {
                 }
                 self.push_status();
             }
-            Msg::M575 { connected, problem } => {
+            Msg::M575 { file, problem } => {
+                let connected = file.is_some();
+                self.scroll.m575(file.map(|f| f as _));
                 let changed = self.status.m575_connected != Some(connected)
                     || self.status.m575_problem != problem;
                 if changed {
@@ -236,6 +251,9 @@ impl<H: Hyprland> Core<H> {
                 }
             }
             Msg::M575Input(event) => {
+                let (angle, speed) = (self.status.angle.unwrap_or(0), self.config.scroll.speed);
+                self.scroll.input(event, angle, speed);
+                // Scrolling still counts as mousing, so the layer stays while the ball scrolls.
                 if let EventSummary::RelativeAxis(_, axis, value) = event.destructure() {
                     let (dx, dy) = match axis {
                         RelativeAxisCode::REL_X => (value, 0),
@@ -264,6 +282,9 @@ impl<H: Hyprland> Core<H> {
             } => {
                 let key = config::Key { column, row };
                 self.mouse_layer.key(Instant::now(), key, pressed);
+                if self.config.scroll.key == Some(key) {
+                    self.scroll.key(pressed);
+                }
                 self.broadcast(&Event::Key {
                     column,
                     row,
@@ -290,6 +311,7 @@ impl<H: Hyprland> Core<H> {
                 self.status.voyager_connected = Some(false);
                 self.status.layer = None; // the layout id stays: the last layout seen
                 self.mouse_layer.reset(); // nothing goes to a dead link
+                self.scroll.key(false); // the scroll key's release will never come
                 self.push_status();
             }
             _ => {}
@@ -323,12 +345,15 @@ impl<H: Hyprland> Core<H> {
     }
 
     fn set_config(&mut self, section: Section) -> Event {
-        let mut config = self.config.clone();
+        let (mut config, key) = (self.config.clone(), self.config.scroll.key);
         config.set(section);
         if let Err(message) = self.save(config) {
             return Event::Error { message };
         }
         self.mouse_layer.settings = self.config.mouse_layer.clone();
+        if self.config.scroll.key != key {
+            self.scroll.key(false); // a held old key's release no longer counts
+        }
         self.push_status();
         Event::Config(self.config.clone())
     }
@@ -387,12 +412,10 @@ impl<H: Hyprland> Core<H> {
             mouse_layer_idle: (self.config.mouse_layer.layer)
                 .is_none()
                 .then(|| "the mouse layer is not picked".into()),
-            scroll_idle: self
-                .config
-                .scroll
-                .key
-                .is_none()
-                .then(|| "the scroll key is not picked".into()),
+            scroll_idle: match self.config.scroll.key {
+                None => Some("the scroll key is not picked".into()),
+                Some(_) => self.scroll_problem.clone(),
+            },
             ..self.status.clone()
         }
     }
@@ -439,6 +462,8 @@ fn write_or_close(stream: &mut UnixStream, line: &str) -> bool {
 mod tests {
     use super::*;
     use crate::devices::voyager::{Input, fake};
+    use crate::scroll::tests::{Did, rel};
+    use evdev::RelativeAxisCode as Rel;
     use evdev::{EventType, InputEvent};
     use std::fs;
     use zapp_core::hid::CMD_SET_LAYER;
@@ -755,5 +780,96 @@ mod tests {
         assert_eq!(core.mouse_layer.deadline(), None, "no switch back pending");
         core.handle(ball_x(-20));
         assert!(inputs.try_recv().is_err());
+    }
+
+    /// The scroll key is column 2, row 1; the scroll devices are fakes logging what they do.
+    fn scrolling(name: &str) -> (Core<Fake>, Receiver<Did>) {
+        let mut core = core(name, "ok");
+        core.config.scroll.key = Some(config::Key { column: 2, row: 1 });
+        let (scroll, log) = scroll::tests::fake();
+        core.scroll = scroll;
+        (core, log)
+    }
+
+    fn scroll_key(pressed: bool) -> Msg {
+        let (column, row) = (2, 1);
+        Msg::Voyager(HidEvent::Key {
+            column,
+            row,
+            pressed,
+        })
+    }
+
+    fn did(log: &Receiver<Did>) -> Vec<Did> {
+        log.try_iter().collect()
+    }
+
+    #[test]
+    fn the_scroll_key_grabs_the_m575_and_the_ball_scrolls_at_the_angle_in_force() {
+        let (mut core, log) = scrolling("scroll");
+        let degrees = 90;
+        let preview = true;
+        core.answer(0, Request::SetAngle { degrees, preview });
+        core.handle(scroll_key(true));
+        core.handle(ball_x(30)); // turned 90 degrees clockwise: down
+        core.handle(scroll_key(false));
+        let down = vec![rel(Rel::REL_WHEEL_HI_RES, -120), rel(Rel::REL_WHEEL, -1)];
+        let grabbed = [Did::Grab(true), Did::Emit(down), Did::Grab(false)];
+        assert_eq!(did(&log), grabbed);
+    }
+
+    #[test]
+    fn with_the_scroll_key_unset_no_key_grabs_the_m575() {
+        let (mut core, log) = scrolling("scroll-unset");
+        core.config.scroll.key = None;
+        core.handle(scroll_key(true));
+        core.handle(ball_x(30));
+        assert_eq!(did(&log), []);
+        let idle = core.status().scroll_idle;
+        assert_eq!(idle.as_deref(), Some("the scroll key is not picked"));
+    }
+
+    #[test]
+    fn the_m575_is_released_when_the_voyager_goes_away_with_the_key_held() {
+        let (mut core, log) = scrolling("scroll-voyager-lost");
+        core.handle(scroll_key(true));
+        core.handle(Msg::Voyager(HidEvent::Disconnected));
+        assert_eq!(did(&log), [Did::Grab(true), Did::Grab(false)]);
+    }
+
+    #[test]
+    fn the_m575_is_released_when_the_core_loop_ends() {
+        let (mut core, log) = scrolling("scroll-exit");
+        core.handle(scroll_key(true));
+        let (tx, rx) = mpsc::channel();
+        drop(tx); // every sender gone: the loop ends and the core is dropped
+        core.run(rx);
+        assert_eq!(did(&log), [Did::Grab(true), Did::Grab(false)]);
+    }
+
+    #[test]
+    fn changing_the_scroll_key_while_it_is_held_releases_the_m575() {
+        let (mut core, log) = scrolling("scroll-new-key");
+        core.handle(scroll_key(true));
+        let key = Some(config::Key { column: 4, row: 0 });
+        let section = Section::Scroll(config::Scroll { key, speed: 1.0 });
+        core.answer(0, Request::SetConfig { section });
+        assert_eq!(did(&log), [Did::Grab(true), Did::Grab(false)]);
+        fs::remove_file(&core.config_path).unwrap();
+    }
+
+    #[test]
+    fn scrolling_still_switches_the_mouse_layer() {
+        let (mut core, _log) = scrolling("scroll-mouse-layer");
+        let (tx, inputs) = mpsc::channel();
+        core.voyager = Some(voyager::Commands(tx));
+        core.mouse_layer = MouseLayer::new(config::MouseLayer {
+            layer: Some(3),
+            ..Default::default()
+        });
+        core.handle(Msg::Voyager(HidEvent::LayerChanged(0)));
+        core.handle(scroll_key(true));
+        core.handle(ball_x(20));
+        assert!(matches!(inputs.try_recv(), Ok(Input::SetLayer([1, 3]))));
     }
 }

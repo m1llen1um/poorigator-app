@@ -31,19 +31,7 @@ pub fn show(ui: &mut egui::Ui, link: &mut Link) {
             ui.end_row();
 
             ui.label("Hold key");
-            ui.horizontal(|ui| {
-                let mut on = s.key.is_some();
-                let Key {
-                    mut column,
-                    mut row,
-                } = s.key.unwrap_or(Key { column: 0, row: 0 });
-                done |= finished(&ui.checkbox(&mut on, "on"));
-                ui.label("column");
-                done |= finished(&ui.add_enabled(on, DragValue::new(&mut column)));
-                ui.label("row");
-                done |= finished(&ui.add_enabled(on, DragValue::new(&mut row)));
-                s.key = on.then_some(Key { column, row });
-            });
+            done |= key_field(ui, &mut s.key);
             ui.end_row();
 
             ui.label("Delay");
@@ -72,8 +60,27 @@ pub fn show(ui: &mut egui::Ui, link: &mut Link) {
     }
 }
 
+/// A key's column and row, unset while "on" is off. True once an edit is finished.
+pub(super) fn key_field(ui: &mut egui::Ui, key: &mut Option<Key>) -> bool {
+    let mut done = false;
+    ui.horizontal(|ui| {
+        let mut on = key.is_some();
+        let Key {
+            mut column,
+            mut row,
+        } = key.unwrap_or(Key { column: 0, row: 0 });
+        done |= finished(&ui.checkbox(&mut on, "on"));
+        ui.label("column");
+        done |= finished(&ui.add_enabled(on, DragValue::new(&mut column)));
+        ui.label("row");
+        done |= finished(&ui.add_enabled(on, DragValue::new(&mut row)));
+        *key = on.then_some(Key { column, row });
+    });
+    done
+}
+
 /// A click, the end of a drag, or leaving a typed field: not every frame of a drag.
-fn finished(response: &Response) -> bool {
+pub(super) fn finished(response: &Response) -> bool {
     response.drag_stopped()
         || response.lost_focus()
         || (response.changed() && !response.dragged() && !response.has_focus())

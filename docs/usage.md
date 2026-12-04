@@ -85,6 +85,28 @@ pressed in that moment types from the layer below.
 
 ### Scroll
 
+While you hold the scroll key on the Voyager, rolling the M575's ball scrolls (up, down, left and
+right) instead of moving the cursor; let go and the ball moves the cursor again. Clicks and the
+M575's own wheel still work while the key is held. The scrolling follows the angle in force, so
+rolling the ball "up" scrolls up in every rotation profile. In Oryx, make the scroll key a key that
+types nothing on its own: the daemon knows it by its position, not by what it types. Scrolling
+also counts as using the ball for the mouse layer.
+
+Set it in the Scroll tab (or `[scroll]` in the settings file):
+
+- **Scroll key**: the key's column and row, found the same way as the mouse layer's hold key.
+  Unset, the feature is idle.
+- **Speed**: how far a roll scrolls (default 1, from 0.01 to 100).
+
+The scrolling comes from a virtual mouse the daemon creates at start, `poorigator-scroll` in
+`hyprctl devices`. Hyprland's scroll settings apply to it like to any mouse, and a per-device
+setting uses that name. If it cannot be created, the tab says why.
+
+The M575 is held only while the key is down. If the Voyager is unplugged, or the daemon stops or
+crashes, while the key is down, the M575 moves the cursor again at once. A button held when you
+let go of the scroll key is let go with it. Limit: a button pressed before the scroll key and let
+go while scrolling stays down until you click it once more.
+
 ### Layout
 
 The Voyager's layout as Oryx draws it: every key with its label and color, one tab per layer with

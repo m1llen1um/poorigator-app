@@ -28,6 +28,9 @@ speed = 1.0
 # key = { column = 0, row = 0 }
 "#;
 
+/// The allowed `scroll.speed`.
+pub const SPEED: std::ops::RangeInclusive<f64> = 0.01..=100.0;
+
 // `serde(default)` everywhere: a file from an older version, missing a newer field, still loads.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -137,6 +140,13 @@ impl Config {
                 "m575.hyprland_device must not contain a quote, a backslash or a newline: {device:?}"
             ));
         }
+        // It scales whole wheel units: NaN or a huge value would break them.
+        let speed = self.scroll.speed;
+        if !SPEED.contains(&speed) {
+            return Err(format!(
+                "scroll.speed must be between 0.01 and 100: {speed}"
+            ));
+        }
         Ok(())
     }
 }
@@ -231,6 +241,15 @@ mod tests {
         let config: Config = toml::from_str("[profiles]\nregular = 35\n").unwrap();
         assert_eq!(config.profiles.regular, 35);
         assert_eq!(config.mouse_layer.delay_ms, 650);
+    }
+
+    #[test]
+    fn scroll_speed_out_of_range_is_refused() {
+        for speed in [0.0, -1.0, 101.0, f64::NAN] {
+            let mut config = Config::default();
+            config.scroll.speed = speed;
+            assert!(config.check().is_err(), "{speed}");
+        }
     }
 
     #[test]

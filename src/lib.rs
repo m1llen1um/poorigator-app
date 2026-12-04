@@ -8,3 +8,4 @@ pub mod ipc;
 pub mod layout;
 pub mod mouse_layer;
 pub mod rotation;
+pub mod scroll;
