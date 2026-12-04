@@ -219,6 +219,8 @@ fn set_config_saves_the_section_and_pushes_the_status() {
         panic!("expected config")
     };
     assert_eq!(reply.mouse_layer, section);
+    // The other window gets the new settings too, so its next edit does not undo this one.
+    assert_eq!(other.recv().unwrap(), Event::Config(reply.clone()));
     let saved = config::load_or_create(&folder.config());
     assert_eq!(saved, (reply, None));
 }

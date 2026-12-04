@@ -233,7 +233,15 @@ impl<H: Hyprland> Core<H> {
                 self.send(client, &hello);
             }
             Msg::Request { client, request } => {
+                let asked = matches!(request, Request::GetConfig);
                 let reply = self.answer(client, request);
+                // Every window edits its own copy of the settings and sends back whole sections:
+                // a change by one window must reach the others, or their next edit undoes it.
+                if !asked && matches!(reply, Event::Config(_)) {
+                    let line = ipc::line(&reply);
+                    self.windows
+                        .retain(|&id, stream| id == client || write_or_close(stream, &line));
+                }
                 self.send(client, &reply);
             }
             Msg::BadLine { client, error } => {

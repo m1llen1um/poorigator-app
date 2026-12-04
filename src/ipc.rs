@@ -49,8 +49,8 @@ pub enum Request {
     GetStatus,
     /// Replied with `config`.
     GetConfig,
-    /// Replaces one whole section and saves the file. Replied with `config`, and `status` is
-    /// pushed to every window.
+    /// Replaces one whole section and saves the file. Replied with `config`, which also goes
+    /// to every other window, and `status` is pushed to every window.
     SetConfig { section: Section },
     /// Applies the angle (wrapped into 0-359). `preview: true` (dragging the dial) saves nothing
     /// and is replied with `status`, which is pushed to the other windows. `false` is
@@ -59,7 +59,8 @@ pub enum Request {
     /// Applies the profile's saved angle and makes it active. Replied like `set_angle`.
     SelectProfile { name: Profile },
     /// Saves the angle (wrapped) into the profile, and applies it when that profile is active.
-    /// Replied with `config`, and `status` is pushed to every window.
+    /// Replied with `config`, which also goes to every other window, and `status` is pushed to
+    /// every window.
     SaveProfile { name: Profile, degrees: i32 },
 }
 
