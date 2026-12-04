@@ -153,6 +153,19 @@ fn status_bar_follows_the_daemon_and_clears_when_it_goes_away() {
 }
 
 #[test]
+fn status_bar_gives_the_reason_the_m575_is_not_read() {
+    let status = Status {
+        m575_connected: Some(false),
+        m575_problem: Some("found but not readable (udev rule installed?)".into()),
+        ..Status::default()
+    };
+    assert_eq!(
+        status_bar(Some(&status))[0],
+        "M575: found but not readable (udev rule installed?)"
+    );
+}
+
+#[test]
 fn keeps_the_keys_held_down_and_forgets_them_when_the_daemon_goes_away() {
     let folder = Folder::new("keys");
     let listener = UnixListener::bind(folder.socket()).unwrap();

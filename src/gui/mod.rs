@@ -188,8 +188,12 @@ pub fn status_bar(status: Option<&Status>) -> [String; 4] {
     let layer = status
         .and_then(|s| s.layer)
         .map_or("unknown".to_string(), |l| l.to_string());
+    // The daemon's reason (found but not readable) says more than "not connected".
+    let m575 = status
+        .and_then(|s| s.m575_problem.as_deref())
+        .unwrap_or_else(|| device(status.and_then(|s| s.m575_connected)));
     [
-        format!("M575: {}", device(status.and_then(|s| s.m575_connected))),
+        format!("M575: {m575}"),
         format!(
             "Voyager: {}",
             device(status.and_then(|s| s.voyager_connected))
