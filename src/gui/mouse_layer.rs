@@ -1,5 +1,5 @@
-//! The Mouse layer tab: the settings of the ball's mouse layer (F3). Card 14 adds picking the
-//! layer and the key on the layout.
+//! The Mouse layer tab: the settings of the ball's mouse layer (F3). The Layout tab also picks
+//! the layer and the key by clicking.
 
 use eframe::egui::{self, DragValue, Response};
 

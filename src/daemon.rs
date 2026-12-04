@@ -350,7 +350,7 @@ impl<H: Hyprland> Core<H> {
         if let Err(message) = self.save(config) {
             return Event::Error { message };
         }
-        self.mouse_layer.settings = self.config.mouse_layer.clone();
+        (self.mouse_layer).set(Instant::now(), self.config.mouse_layer.clone());
         if self.config.scroll.key != key {
             self.scroll.key(false); // a held old key's release no longer counts
         }
@@ -464,7 +464,6 @@ mod tests {
     use crate::devices::voyager::{Input, fake};
     use crate::scroll::tests::{Did, rel};
     use evdev::RelativeAxisCode as Rel;
-    use evdev::{EventType, InputEvent};
     use std::fs;
     use zapp_core::hid::CMD_SET_LAYER;
     use zapp_core::{HidConnection, ZappError};
@@ -716,8 +715,7 @@ mod tests {
     }
 
     fn ball_x(counts: i32) -> Msg {
-        let x = InputEvent::new(EventType::RELATIVE.0, RelativeAxisCode::REL_X.0, counts);
-        Msg::M575Input(x)
+        Msg::M575Input(rel(Rel::REL_X, counts))
     }
 
     #[test]

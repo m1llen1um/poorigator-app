@@ -1,5 +1,5 @@
 //! The Scroll tab: the key that turns the ball into a scroll wheel while held (F4), and the speed.
-//! Card 14 adds picking the key on the layout.
+//! The Layout tab also picks the key by clicking.
 
 use eframe::egui::{self, DragValue};
 

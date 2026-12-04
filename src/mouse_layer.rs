@@ -10,8 +10,7 @@ use crate::config::{self, Key};
 pub const WINDOW: Duration = Duration::from_millis(100);
 
 pub struct MouseLayer {
-    /// The core replaces it on `set_config`; an active state still switches back.
-    pub settings: config::MouseLayer,
+    settings: config::MouseLayer,
     /// The Voyager's layer: the last one it reported, or the last one sent. `None` until it
     /// reports one, which the firmware does once paired; it acts on `CMD_SET_LAYER` only then.
     current: Option<u8>,
@@ -43,6 +42,18 @@ impl MouseLayer {
             rearm_until: None,
             window: None,
         }
+    }
+
+    /// New settings (`set_config`); an active state still switches back. A held key that stops
+    /// being the hold key counts as released: its release would never be seen, and the layer would
+    /// stay on for good.
+    pub fn set(&mut self, now: Instant, settings: config::MouseLayer) {
+        if let Some(old) = self.settings.key.filter(|_| self.key_down)
+            && settings.key != Some(old)
+        {
+            self.key(now, old, false);
+        }
+        self.settings = settings;
     }
 
     /// Ball movement in device counts.
@@ -240,6 +251,21 @@ mod tests {
         assert_eq!(machine.layer(up, 0), Some(3), "the keyboard dropped it");
         assert_eq!(machine.tick(up + ms(649)), None);
         assert_eq!(machine.tick(up + ms(650)), Some(0));
+    }
+
+    #[test]
+    fn a_held_key_that_stops_being_the_hold_key_no_longer_keeps_the_layer() {
+        let (mut machine, t0) = active();
+        machine.key(t0 + ms(100), KEY, true);
+        assert_eq!(machine.tick(t0 + ms(650)), None, "held");
+        let other = Some(Key { column: 0, row: 0 });
+        let settings = config::MouseLayer {
+            key: other,
+            ..machine.settings.clone()
+        };
+        machine.set(t0 + ms(1000), settings);
+        assert_eq!(machine.tick(t0 + ms(1649)), None);
+        assert_eq!(machine.tick(t0 + ms(1650)), Some(0));
     }
 
     #[test]

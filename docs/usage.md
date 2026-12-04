@@ -81,7 +81,9 @@ Limits: switching back restores one layer, so if two layers were on (a toggled l
 one) only the top one comes back. Pressing another layer key while on the mouse layer hands
 control back to you: the daemon does not switch back. When you release the hold key after mousing,
 the keyboard drops the layer for about 20 to 40 ms before the daemon puts it back, so a key
-pressed in that moment types from the layer below.
+pressed in that moment types from the layer below. If the daemon stops or crashes, or loses its
+link to the Voyager, while the mouse layer is on, the Voyager stays on it: tap the hold key, or
+unplug and plug in the Voyager, to leave it.
 
 ### Scroll
 
