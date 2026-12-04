@@ -52,11 +52,14 @@ pub enum Request {
     /// Replaces one whole section and saves the file. Replied with `config`, and `status` is
     /// pushed to every window.
     SetConfig { section: Section },
-    /// Card 08.
+    /// Applies the angle (wrapped into 0-359). `preview: true` (dragging the dial) saves nothing;
+    /// `false` also saves it into the active profile. Replied with `status`, which is pushed to
+    /// the other windows.
     SetAngle { degrees: i32, preview: bool },
-    /// Card 08.
+    /// Applies the profile's saved angle and makes it active. Replied like `set_angle`.
     SelectProfile { name: Profile },
-    /// Card 08.
+    /// Saves the angle (wrapped) into the profile, and applies it when that profile is active.
+    /// Replied with `config`, and `status` is pushed to every window.
     SaveProfile { name: Profile, degrees: i32 },
 }
 
@@ -87,8 +90,11 @@ pub struct Status {
     pub voyager_connected: Option<bool>,
     /// Never saved: every start is "regular".
     pub active_profile: Profile,
-    /// Degrees applied to the M575.
+    /// The M575's current angle, 0-359. `rotation_problem` says whether Hyprland took it.
     pub angle: Option<i32>,
+    /// Why Hyprland did not take the angle, `null` when it answered `ok`. `ok` does not mean the
+    /// M575 is connected: Hyprland keeps the angle by name until it appears.
+    pub rotation_problem: Option<String>,
     /// The Voyager's active layer.
     pub layer: Option<u8>,
     /// From the Voyager's handshake.

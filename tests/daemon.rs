@@ -33,6 +33,8 @@ impl Folder {
         cmd.arg("daemon")
             .env("XDG_CONFIG_HOME", self.0.join("config"))
             .env("XDG_RUNTIME_DIR", self.0.join("run"))
+            // No Hyprland under run/: the angle never reaches the real one.
+            .env("HYPRLAND_INSTANCE_SIGNATURE", "test")
             .stdout(Stdio::null())
             .stderr(Stdio::piped());
         cmd
@@ -140,13 +142,8 @@ fn get_status_answers_with_a_status_line_of_nulls() {
     let status: serde_json::Value = serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap();
     assert_eq!(status["type"], "status");
     assert_eq!(status["active_profile"], "regular");
-    for field in [
-        "m575_connected",
-        "voyager_connected",
-        "angle",
-        "layer",
-        "layout_id",
-    ] {
+    assert_eq!(status["angle"], 0);
+    for field in ["m575_connected", "voyager_connected", "layer", "layout_id"] {
         assert!(status[field].is_null(), "{field} in {status}");
     }
     assert!(status["mouse_layer_idle"].is_string(), "{status}");
@@ -201,14 +198,19 @@ fn set_config_saves_the_section_and_pushes_the_status() {
 }
 
 #[test]
-fn later_requests_and_bad_lines_get_an_answer() {
-    let folder = Folder::new("not-implemented");
+fn set_angle_without_hyprland_is_reported_and_bad_lines_get_an_error() {
+    let folder = Folder::new("set-angle");
     let (_daemon, mut w, mut r) = start(&folder);
     let request = Request::SetAngle {
         degrees: 35,
         preview: true,
     };
-    assert_eq!(ask(&mut w, &mut r, &request), Event::NotImplemented);
+    let Event::Status(status) = ask(&mut w, &mut r, &request) else {
+        panic!("expected status")
+    };
+    assert_eq!(status.angle, Some(35));
+    let problem = status.rotation_problem.expect("no Hyprland here");
+    assert!(problem.contains("cannot reach Hyprland"), "{problem}");
 
     let stream = UnixStream::connect(folder.socket()).unwrap();
     let mut lines = BufReader::new(stream.try_clone().unwrap()).lines();

@@ -34,6 +34,12 @@ rotation profile is not saved: every start is "regular".
 
 ### Rotation
 
+The daemon turns the M575 through Hyprland at runtime; it never edits `~/.config/hypr/`. Every
+start applies the "regular" profile, and after a Hyprland config reload (`hyprctl reload`) the
+current angle is applied again. `m575.hyprland_device` in the settings file is the M575's name in
+`hyprctl devices`; it must not contain `"`, `\` or a newline. If Hyprland refuses the angle or
+cannot be reached, the status says why.
+
 ### Mouse layer
 
 ### Scroll

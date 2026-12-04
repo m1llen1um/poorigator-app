@@ -6,6 +6,8 @@ use std::{env, fs, io};
 
 use serde::{Deserialize, Serialize};
 
+use crate::ipc::Profile;
+
 /// Written on first start. `Config::default()` must match it (tested).
 pub const DEFAULT_TOML: &str = r#"[m575]
 hyprland_device = "ergo-m575-mouse"
@@ -125,6 +127,34 @@ impl Config {
             Section::Scroll(s) => self.scroll = s,
         }
     }
+
+    /// What the types cannot say. Checked on load and before every save.
+    pub fn check(&self) -> Result<(), String> {
+        // The name goes into a Lua string in the Hyprland command.
+        let device = &self.m575.hyprland_device;
+        if device.contains(['"', '\\', '\n', '\r']) {
+            return Err(format!(
+                "m575.hyprland_device must not contain a quote, a backslash or a newline: {device:?}"
+            ));
+        }
+        Ok(())
+    }
+}
+
+impl Profiles {
+    pub fn get(&self, name: Profile) -> i32 {
+        match name {
+            Profile::Regular => self.regular,
+            Profile::VoyagerMount => self.voyager_mount,
+        }
+    }
+
+    pub fn set(&mut self, name: Profile, degrees: i32) {
+        match name {
+            Profile::Regular => self.regular = degrees,
+            Profile::VoyagerMount => self.voyager_mount = degrees,
+        }
+    }
 }
 
 /// `$XDG_CONFIG_HOME/poorigator/config.toml`, or `~/.config/poorigator/config.toml`.
@@ -143,7 +173,10 @@ pub fn path() -> Result<PathBuf, String> {
 /// the defaults are used and the problem is returned for the status.
 pub fn load_or_create(path: &Path) -> (Config, Option<String>) {
     let problem = match fs::read_to_string(path) {
-        Ok(text) => match toml::from_str(&text) {
+        Ok(text) => match toml::from_str::<Config>(&text)
+            .map_err(|e| e.to_string())
+            .and_then(|config| config.check().map(|()| config))
+        {
             Ok(config) => return (config, None),
             Err(e) => format!("{} is broken, running with defaults: {e}", path.display()),
         },
@@ -198,5 +231,19 @@ mod tests {
         let config: Config = toml::from_str("[profiles]\nregular = 35\n").unwrap();
         assert_eq!(config.profiles.regular, 35);
         assert_eq!(config.mouse_layer.delay_ms, 650);
+    }
+
+    #[test]
+    fn device_name_that_breaks_the_lua_string_is_a_problem() {
+        let path = env::temp_dir().join(format!("poorigator-cfg-{}.toml", std::process::id()));
+        for name in [r#"a"b"#, r"a\b", "a\nb"] {
+            let mut config = Config::default();
+            config.m575.hyprland_device = name.into();
+            fs::write(&path, toml::to_string(&config).unwrap()).unwrap();
+            let (loaded, problem) = load_or_create(&path);
+            assert_eq!(loaded, Config::default());
+            assert!(problem.unwrap().contains("hyprland_device"), "{name:?}");
+        }
+        fs::remove_file(path).unwrap();
     }
 }
