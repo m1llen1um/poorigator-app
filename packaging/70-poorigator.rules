@@ -1,0 +1,2 @@
+# poorigator: let the logged-in user read the Logitech ERGO M575
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{id/vendor}=="046d", ATTRS{id/product}=="b027", TAG+="uaccess"
