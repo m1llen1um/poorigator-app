@@ -164,7 +164,8 @@ you let go.
   switches the layer.
 
 A change is saved once you finish it (a click, the end of a drag, or leaving a typed field). When
-the feature cannot work, the tab says why, for example "Idle: the mouse layer is not picked."
+the feature cannot work, the tab says why, for example "Idle: the mouse layer is not picked." or
+"Idle: the M575 is found but not readable (udev rule installed?)."
 
 ### Scroll
 

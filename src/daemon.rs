@@ -428,14 +428,29 @@ impl<H: Hyprland> Core<H> {
     fn status(&self) -> Status {
         Status {
             // The hold key is optional: without it the ball alone switches the layer.
-            mouse_layer_idle: (self.config.mouse_layer.layer)
-                .is_none()
-                .then(|| "the mouse layer is not picked".into()),
+            mouse_layer_idle: match self.config.mouse_layer.layer {
+                None => Some("the mouse layer is not picked".into()),
+                Some(_) => self.waiting_for(),
+            },
             scroll_idle: match self.config.scroll.key {
                 None => Some("the scroll key is not picked".into()),
-                Some(_) => self.scroll_problem.clone(),
+                Some(_) => self.scroll_problem.clone().or_else(|| self.waiting_for()),
             },
             ..self.status.clone()
+        }
+    }
+
+    /// The device the ball features wait for, when one is known to be away. Without it a picked
+    /// mouse layer that does nothing looks broken (found on the first run with the real devices).
+    fn waiting_for(&self) -> Option<String> {
+        if let Some(problem) = &self.status.m575_problem {
+            Some(format!("the M575 is {problem}"))
+        } else if self.status.m575_connected == Some(false) {
+            Some("the M575 is not connected".into())
+        } else if self.status.voyager_connected == Some(false) {
+            Some("the Voyager is not connected".into())
+        } else {
+            None
         }
     }
 
@@ -921,6 +936,31 @@ mod tests {
         core.answer(0, Request::SetConfig { section });
         assert_eq!(did(&log), [Did::Grab(true), Did::Grab(false)]);
         fs::remove_file(&core.config_path).unwrap();
+    }
+
+    #[test]
+    fn a_picked_feature_says_which_device_it_waits_for() {
+        let (mut core, _log) = scrolling("waiting-for");
+        core.config.mouse_layer.layer = Some(4);
+        assert_eq!(core.status().mouse_layer_idle, None); // devices not watched: nothing known
+        core.status.m575_connected = Some(true);
+        core.status.voyager_connected = Some(false);
+        let idle = Some("the Voyager is not connected");
+        assert_eq!(core.status().mouse_layer_idle.as_deref(), idle);
+        assert_eq!(core.status().scroll_idle.as_deref(), idle);
+        core.handle(Msg::M575 {
+            file: None,
+            problem: Some("found but not readable (udev rule installed?)".into()),
+        });
+        let idle = Some("the M575 is found but not readable (udev rule installed?)");
+        assert_eq!(core.status().mouse_layer_idle.as_deref(), idle);
+        assert_eq!(core.status().scroll_idle.as_deref(), idle);
+        core.handle(Msg::M575 {
+            file: None,
+            problem: None,
+        });
+        let idle = Some("the M575 is not connected");
+        assert_eq!(core.status().mouse_layer_idle.as_deref(), idle);
     }
 
     #[test]
