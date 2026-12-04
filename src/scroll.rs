@@ -192,8 +192,9 @@ impl Scroll {
     }
 }
 
-/// Every exit the daemon controls (the core loop ending, a panic unwinding) releases the M575
-/// here. A signal or a crash leaves it to the kernel, which drops the grab with the last fd.
+/// Every exit the daemon controls (the core loop ending, also on SIGTERM and SIGINT, a panic
+/// unwinding) releases the M575 here. `kill -9` or a crash leaves it to the kernel, which drops
+/// the grab with the last fd.
 impl Drop for Scroll {
     fn drop(&mut self) {
         self.key(false);
