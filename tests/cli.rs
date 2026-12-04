@@ -21,7 +21,6 @@ fn daemon_help_describes_the_background_mode() {
 }
 
 #[test]
-fn no_subcommand_and_daemon_exit_cleanly_until_built() {
+fn no_subcommand_exits_cleanly_until_the_window_is_built() {
     assert!(run(&[]).contains("window"));
-    assert!(run(&["daemon"]).contains("background"));
 }

@@ -1,0 +1,12 @@
+[Unit]
+Description=poorigator background part (Voyager and M575)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+# Development path; the AUR package (card 17) changes it to /usr/bin.
+ExecStart=%h/.cargo/bin/poorigator daemon
+Restart=on-failure
+
+[Install]
+WantedBy=graphical-session.target

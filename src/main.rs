@@ -1,4 +1,7 @@
+use std::process::ExitCode;
+
 use clap::{Parser, Subcommand};
+use poorigator::daemon;
 
 /// A poor man's Navigator for the ZSA Voyager, powered by a Logitech M575.
 /// With no subcommand, opens the window.
@@ -16,11 +19,15 @@ enum Command {
     Daemon,
 }
 
-fn main() {
+fn main() -> ExitCode {
     match Cli::parse().command {
         None => println!("poorigator: the window is not built yet"),
         Some(Command::Daemon) => {
-            println!("poorigator daemon: the background mode is not built yet")
+            if let Err(e) = daemon::Paths::from_env().and_then(|paths| daemon::run(&paths)) {
+                eprintln!("poorigator daemon: {e}");
+                return ExitCode::FAILURE;
+            }
         }
     }
+    ExitCode::SUCCESS
 }

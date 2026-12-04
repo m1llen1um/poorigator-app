@@ -1,0 +1,202 @@
+//! The settings file, `$XDG_CONFIG_HOME/poorigator/config.toml`. The active profile is not in it:
+//! every start is "regular" (F2).
+
+use std::path::{Path, PathBuf};
+use std::{env, fs, io};
+
+use serde::{Deserialize, Serialize};
+
+/// Written on first start. `Config::default()` must match it (tested).
+pub const DEFAULT_TOML: &str = r#"[m575]
+hyprland_device = "ergo-m575-mouse"
+usb_id = "046d:b027"
+
+[profiles]            # whole degrees, clockwise
+regular = 0
+voyager_mount = 0
+
+[mouse_layer]
+delay_ms = 650        # the Navigator's default
+threshold = 0         # placeholder; card 11 sets the real default after trying it
+# layer = 3           # unset until picked (card 11 or 14)
+# key = { column = 0, row = 0 }
+
+[scroll]
+speed = 1.0
+# key = { column = 0, row = 0 }
+"#;
+
+// `serde(default)` everywhere: a file from an older version, missing a newer field, still loads.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    pub m575: M575,
+    pub profiles: Profiles,
+    pub mouse_layer: MouseLayer,
+    pub scroll: Scroll,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct M575 {
+    pub hyprland_device: String,
+    pub usb_id: String,
+}
+
+/// Whole degrees, clockwise.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Profiles {
+    pub regular: i32,
+    pub voyager_mount: i32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MouseLayer {
+    pub delay_ms: u64,
+    pub threshold: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layer: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<Key>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Scroll {
+    pub speed: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<Key>,
+}
+
+/// A Voyager key by position, as `zapp-core` reports it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Key {
+    pub column: u8,
+    pub row: u8,
+}
+
+/// One whole section, as `set_config` carries it: `{"mouse_layer": {...}}`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Section {
+    M575(M575),
+    Profiles(Profiles),
+    MouseLayer(MouseLayer),
+    Scroll(Scroll),
+}
+
+impl Default for M575 {
+    fn default() -> Self {
+        M575 {
+            hyprland_device: "ergo-m575-mouse".into(),
+            usb_id: "046d:b027".into(),
+        }
+    }
+}
+
+impl Default for MouseLayer {
+    fn default() -> Self {
+        MouseLayer {
+            delay_ms: 650,
+            threshold: 0,
+            layer: None,
+            key: None,
+        }
+    }
+}
+
+impl Default for Scroll {
+    fn default() -> Self {
+        Scroll {
+            speed: 1.0,
+            key: None,
+        }
+    }
+}
+
+impl Config {
+    pub fn set(&mut self, section: Section) {
+        match section {
+            Section::M575(s) => self.m575 = s,
+            Section::Profiles(s) => self.profiles = s,
+            Section::MouseLayer(s) => self.mouse_layer = s,
+            Section::Scroll(s) => self.scroll = s,
+        }
+    }
+}
+
+/// `$XDG_CONFIG_HOME/poorigator/config.toml`, or `~/.config/poorigator/config.toml`.
+pub fn path() -> Result<PathBuf, String> {
+    let base = match env::var_os("XDG_CONFIG_HOME").filter(|dir| !dir.is_empty()) {
+        Some(dir) => PathBuf::from(dir),
+        None => {
+            PathBuf::from(env::var_os("HOME").ok_or("neither XDG_CONFIG_HOME nor HOME is set")?)
+                .join(".config")
+        }
+    };
+    Ok(base.join("poorigator").join("config.toml"))
+}
+
+/// Reads the settings. A missing file is created with the defaults. A broken file is left alone:
+/// the defaults are used and the problem is returned for the status.
+pub fn load_or_create(path: &Path) -> (Config, Option<String>) {
+    let problem = match fs::read_to_string(path) {
+        Ok(text) => match toml::from_str(&text) {
+            Ok(config) => return (config, None),
+            Err(e) => format!("{} is broken, running with defaults: {e}", path.display()),
+        },
+        Err(e) if e.kind() == io::ErrorKind::NotFound => match write(path, DEFAULT_TOML) {
+            Ok(()) => return (Config::default(), None),
+            Err(e) => format!("cannot create {}: {e}", path.display()),
+        },
+        Err(e) => format!("cannot read {}: {e}", path.display()),
+    };
+    (Config::default(), Some(problem))
+}
+
+/// Saves the settings. The default file's comments are not kept.
+pub fn save(path: &Path, config: &Config) -> Result<(), String> {
+    let text = toml::to_string(config).map_err(|e| format!("cannot encode the settings: {e}"))?;
+    write(path, &text).map_err(|e| format!("cannot save {}: {e}", path.display()))
+}
+
+/// Writes through a temporary file, so a crash never leaves half a settings file.
+fn write(path: &Path, text: &str) -> io::Result<()> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("toml.tmp");
+    fs::write(&tmp, text)?;
+    fs::rename(&tmp, path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_file_matches_default_settings() {
+        assert_eq!(
+            toml::from_str::<Config>(DEFAULT_TOML).unwrap(),
+            Config::default()
+        );
+    }
+
+    #[test]
+    fn saved_settings_load_back_the_same() {
+        let mut config = Config::default();
+        config.mouse_layer.layer = Some(3);
+        config.scroll.key = Some(Key { column: 5, row: 2 });
+        let text = toml::to_string(&config).unwrap();
+        assert_eq!(toml::from_str::<Config>(&text).unwrap(), config);
+    }
+
+    #[test]
+    fn missing_fields_take_defaults() {
+        let config: Config = toml::from_str("[profiles]\nregular = 35\n").unwrap();
+        assert_eq!(config.profiles.regular, 35);
+        assert_eq!(config.mouse_layer.delay_ms, 650);
+    }
+}
