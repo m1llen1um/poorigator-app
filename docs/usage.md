@@ -49,6 +49,15 @@ current angle is applied again. `m575.hyprland_device` in the settings file is t
 `hyprctl devices`; it must not contain `"`, `\` or a newline. If Hyprland refuses the angle or
 cannot be reached, the status says why.
 
+The tab shows the M575 from above, turned clockwise by the angle in force, with an arrow marked N
+on the ball. Drag around the ball, or type degrees in the Angle field and press Enter, to turn it:
+the cursor follows while dragging, and nothing is saved yet. The "Regular" and "Voyager mount"
+buttons show each profile's saved angle; the active one is highlighted, and clicking one applies
+its angle. "Save to <profile>" stores the shown angle into the active profile, and "Revert" applies
+its saved angle again. An unsaved angle stays in force, also after the window closes, until another
+profile is picked or the daemon restarts. Between 160 and 220 degrees libinput turns the scroll
+wheel the other way, and the tab says so.
+
 ### Mouse layer
 
 ### Scroll
