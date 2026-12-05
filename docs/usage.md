@@ -35,6 +35,29 @@ Uncommitted changes are not built. Remove it with `sudo pacman -R poorigator-git
 After the first install, switch the M575 off and on once so the udev rule applies. The Voyager
 needs ZSA's own udev rule (package `zsa-udev`, or see step 3 below).
 
+## Install from a release
+
+A release has a tarball for Linux x86_64 with the built binary and the `packaging/` files, so you
+do not need Rust. Download `poorigator-<version>-x86_64-unknown-linux-gnu.tar.gz` from the
+[releases](https://github.com/m1llen1um/poorigator-app/releases) page, unpack it, and run from the
+unpacked folder:
+
+```sh
+sudo install -Dm755 poorigator -t /usr/local/bin/
+sudo cp packaging/70-poorigator.rules /etc/udev/rules.d/
+sudo udevadm control --reload-rules && sudo udevadm trigger
+install -Dm644 packaging/poorigator.service -t ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now poorigator
+install -Dm644 packaging/poorigator.desktop -t ~/.local/share/applications/
+install -Dm644 packaging/poorigator.svg -t ~/.local/share/icons/hicolor/scalable/apps/
+```
+
+Then switch the M575 off and on, and open the window: run `poorigator`, or pick it in the app
+launcher. Two notes from "Install from source" below apply here too: the Voyager's own udev rule
+(step 3) and `/dev/uinput` for scrolling. To upgrade, install the new binary the same way and run
+`systemctl --user restart poorigator`.
+
 ## Install from source
 
 You need Rust (`rustup`, stable) and this repository's folder. From that folder:

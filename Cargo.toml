@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 description = "A poor man's Navigator for the ZSA Voyager, powered by a Logitech M575"
 license = "MIT"
+repository = "https://github.com/m1llen1um/poorigator-app"
 
 [lib]
 name = "poorigator"

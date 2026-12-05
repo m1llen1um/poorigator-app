@@ -1,0 +1,37 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    # Linux only: evdev, uinput and hidraw.
+    runs-on: ubuntu-latest
+    env:
+      TARGET: x86_64-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      # As in ci.yml: hidapi (through zapp-core) builds its hidraw backend against libudev.
+      - run: sudo apt-get update && sudo apt-get install -y libudev-dev
+      - run: cargo build --release --locked --target "$TARGET"
+      - name: Package
+        run: |
+          name=poorigator-${GITHUB_REF_NAME}-${TARGET}
+          mkdir -p "$name/packaging"
+          cp "target/$TARGET/release/poorigator" LICENSE THIRD-PARTY-NOTICES.md "$name"/
+          cp packaging/70-poorigator.rules packaging/poorigator.desktop packaging/poorigator.svg \
+            "$name/packaging/"
+          # The repository's unit starts the cargo-installed binary; the guide puts this one in
+          # /usr/local/bin.
+          sed -e '/^# Development path/d' \
+            -e 's|^ExecStart=.*|ExecStart=/usr/local/bin/poorigator daemon|' \
+            packaging/poorigator.service > "$name/packaging/poorigator.service"
+          tar czf "$name.tar.gz" "$name"
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: poorigator-*.tar.gz
