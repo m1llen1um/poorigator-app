@@ -14,3 +14,9 @@
 
 # Serena MCP project data
 .serena/
+
+# makepkg output of the local package
+/packaging/local/poorigator/
+/packaging/local/src/
+/packaging/local/pkg/
+/packaging/local/*.pkg.tar.*

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffb36b"/>
+      <stop offset="1" stop-color="#e0487c"/>
+    </linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d5dbe4"/>
+    </linearGradient>
+    <radialGradient id="ball" cx="0.36" cy="0.3" r="0.85">
+      <stop offset="0" stop-color="#9bdcff"/>
+      <stop offset="0.42" stop-color="#1f8ae8"/>
+      <stop offset="1" stop-color="#0a3a8c"/>
+    </radialGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#tile)"/>
+  <!-- The M575 from above, turned: turning it is the app's first job. -->
+  <g transform="rotate(24 128 128)">
+    <path d="M134 40c46 0 68 40 68 88 0 50-26 88-68 88-34 0-62-18-70-54-8-34-4-70 18-96 14-17 32-26 52-26z"
+          fill="#7a1f45" opacity="0.28" transform="translate(5 9)"/>
+    <path d="M134 40c46 0 68 40 68 88 0 50-26 88-68 88-34 0-62-18-70-54-8-34-4-70 18-96 14-17 32-26 52-26z"
+          fill="url(#body)"/>
+    <path d="M148 42v70" stroke="#aab3c0" stroke-width="5" stroke-linecap="round"/>
+    <rect x="140" y="62" width="16" height="34" rx="8" fill="#3a4250"/>
+    <circle cx="96" cy="140" r="42" fill="#2a303b"/>
+    <circle cx="96" cy="140" r="35" fill="url(#ball)"/>
+    <ellipse cx="84" cy="126" rx="11" ry="7" fill="#ffffff" opacity="0.75" transform="rotate(-30 84 126)"/>
+  </g>
+</svg>

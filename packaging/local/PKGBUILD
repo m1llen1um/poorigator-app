@@ -1,0 +1,54 @@
+# Local package of poorigator, built from the committed main branch of this repository.
+# Build and install with scripts/install-local.sh, or `makepkg -sif` in this folder.
+# Not for the AUR as it is: the source is this checkout. The AUR package builds from a release.
+
+pkgname=poorigator-git
+pkgver=0.1.0.r0.g0000000
+pkgrel=1
+pkgdesc="A poor man's Navigator for the ZSA Voyager, powered by a Logitech M575"
+arch=('x86_64')
+license=('MIT')
+depends=('gcc-libs' 'glibc' 'libglvnd' 'libxkbcommon' 'systemd-libs' 'wayland')
+makedepends=('cargo' 'git')
+optdepends=('hyprland: turn the M575 (rotation profiles)'
+            'zsa-udev: lets your user talk to the Voyager')
+provides=('poorigator')
+conflicts=('poorigator')
+install=poorigator.install
+# One package, no -debug twin; C code built by crates does not link with makepkg's LTO flags.
+options=('!debug' '!lto')
+source=("poorigator::git+file://$(git rev-parse --show-toplevel)")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd poorigator
+  printf '%s.r%s.g%s' "$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)" \
+    "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+prepare() {
+  cd poorigator
+  export RUSTUP_TOOLCHAIN=stable
+  # zapp-core is a git dependency: the git CLI also works where GitHub links are rewritten to SSH.
+  export CARGO_NET_GIT_FETCH_WITH_CLI=true
+  cargo fetch --locked --target "$(rustc --print host-tuple)"
+}
+
+build() {
+  cd poorigator
+  export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target
+  cargo build --frozen --release
+}
+
+package() {
+  cd poorigator
+  install -Dm755 target/release/poorigator -t "$pkgdir/usr/bin/"
+  # The repository's unit starts the cargo-installed binary; the package's is in /usr/bin.
+  sed -e '/^# Development path/d' -e 's|^ExecStart=.*|ExecStart=/usr/bin/poorigator daemon|' \
+    packaging/poorigator.service |
+    install -Dm644 /dev/stdin "$pkgdir/usr/lib/systemd/user/poorigator.service"
+  install -Dm644 packaging/70-poorigator.rules -t "$pkgdir/usr/lib/udev/rules.d/"
+  install -Dm644 packaging/poorigator.desktop -t "$pkgdir/usr/share/applications/"
+  install -Dm644 packaging/poorigator.svg -t "$pkgdir/usr/share/icons/hicolor/scalable/apps/"
+  install -Dm644 LICENSE THIRD-PARTY-NOTICES.md -t "$pkgdir/usr/share/licenses/$pkgname/"
+}

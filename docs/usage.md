@@ -17,6 +17,24 @@ does for the Voyager, on Linux with Hyprland:
 It has two parts: `poorigator daemon`, which runs in the background and owns the devices, and the
 window (`poorigator`), which only talks to the daemon.
 
+## Install on Arch from this repository
+
+On Arch Linux (Omarchy included) the repository builds a package, `poorigator-git`, with the
+binary, the systemd user unit, the M575 udev rule, the launcher entry and the icon. From the
+repository's folder:
+
+```sh
+scripts/install-local.sh
+```
+
+It builds the committed `main` branch with `makepkg`, installs the package (pacman asks for your
+sudo password), enables the daemon for your user and restarts it. Run it again after new commits
+to upgrade: the package version carries the commit count, so pacman sees each one as newer.
+Uncommitted changes are not built. Remove it with `sudo pacman -R poorigator-git`.
+
+After the first install, switch the M575 off and on once so the udev rule applies. The Voyager
+needs ZSA's own udev rule (package `zsa-udev`, or see step 3 below).
+
 ## Install from source
 
 You need Rust (`rustup`, stable) and this repository's folder. From that folder:
@@ -53,10 +71,11 @@ You need Rust (`rustup`, stable) and this repository's folder. From that folder:
 
    After `cargo install` again, restart it with `systemctl --user restart poorigator`.
 
-5. Optional, to find the window in the app launcher:
+5. Optional, to find the window in the app launcher, with its icon:
 
    ```sh
    cp packaging/poorigator.desktop ~/.local/share/applications/
+   install -Dm644 packaging/poorigator.svg -t ~/.local/share/icons/hicolor/scalable/apps/
    ```
 
 6. Open the window: run `poorigator`, or pick it in the app launcher.
