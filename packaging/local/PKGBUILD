@@ -2,8 +2,13 @@
 # Build and install with scripts/install-local.sh, or `makepkg -sif` in this folder.
 # Not for the AUR as it is: the source is this checkout. The AUR package builds from a release.
 
+# The version grows with every commit on main. It is worked out here, not in pkgver(), so that a
+# build never rewrites this tracked file.
+_repo=$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)
 pkgname=poorigator-git
-pkgver=0.1.0.r0.g0000000
+pkgver=$(printf '%s.r%s.g%s' \
+  "$(git -C "$_repo" show main:Cargo.toml | sed -n 's/^version = "\(.*\)"/\1/p' | head -1)" \
+  "$(git -C "$_repo" rev-list --count main)" "$(git -C "$_repo" rev-parse --short=7 main)")
 pkgrel=1
 pkgdesc="A poor man's Navigator for the ZSA Voyager, powered by a Logitech M575"
 arch=('x86_64')
@@ -17,14 +22,8 @@ conflicts=('poorigator')
 install=poorigator.install
 # One package, no -debug twin; C code built by crates does not link with makepkg's LTO flags.
 options=('!debug' '!lto')
-source=("poorigator::git+file://$(git rev-parse --show-toplevel)")
+source=("poorigator::git+file://$_repo#branch=main")
 sha256sums=('SKIP')
-
-pkgver() {
-  cd poorigator
-  printf '%s.r%s.g%s' "$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)" \
-    "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
-}
 
 prepare() {
   cd poorigator
