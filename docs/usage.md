@@ -11,8 +11,6 @@ does for the Voyager, on Linux with Hyprland:
   stops. A key you hold keeps the layer on.
 - **Ball scroll:** while you hold a scroll key on the Voyager, the ball scrolls instead of moving
   the cursor.
-- **Layout:** shows the layout running on the Voyager, live, so you do not need Keymapp to look at
-  it.
 
 It has two parts: `poorigator daemon`, which runs in the background and owns the devices, and the
 window (`poorigator`), which only talks to the daemon.
@@ -110,18 +108,13 @@ create its virtual device" below).
 
 poorigator relies on stock Oryx features. Names in quotes are the ones Oryx and ZSA's docs use.
 
-1. **Keep the layout public.** The window downloads your layout from Oryx without a login, so it
-   must be public. Oryx layouts are public by default; only a layout saved while signed in to an
-   Oryx account can be made private. If you made yours private, make it public again.
-   Public is not the same as listed: a layout without tags can only be opened by its link.
-
-2. **Build a mouse layer.** Add a layer for mousing (Oryx fills a new layer with transparent
+1. **Build a mouse layer.** Add a layer for mousing (Oryx fills a new layer with transparent
    keys, which do what the key does on the base layer). Put the mouse keys you want on it, for
    example left click, right click and middle click under your fingers, and mouse wheel keys if
    you like. ZSA suggests making the mouse layer the last (highest) layer, so a hold key reaches it
    from every layer.
 
-3. **Add a hold key for the mouse layer.** On your base layer, click the key you want to hold
+2. **Add a hold key for the mouse layer.** On your base layer, click the key you want to hold
    while mousing. Click "when held", search the sidebar for "Layer", pick "MO" (Momentary) and
    choose the mouse layer. "when tapped" can keep what it types. Holding the key now turns the
    mouse layer on by itself, even without poorigator.
@@ -130,15 +123,15 @@ poorigator relies on stock Oryx features. Names in quotes are the ones Oryx and 
    free on the layer an MO key leads to, so the key's release still takes you back. Leave the
    layout setting "Unblock TT/MO/LM in Destination Layer" (section "Holding") off.
 
-4. **Add a scroll key that types nothing.** Pick a key you can hold while rolling the ball. On the
+3. **Add a scroll key that types nothing.** Pick a key you can hold while rolling the ball. On the
    base layer assign "None" to it (a key that does nothing), and leave that position transparent
    on the other layers. poorigator knows the key by its position, on every layer, so a key that
    typed a letter would type it each time you scroll.
 
-5. **Compile and flash.** Click "Compile this layout", then flash it with Keymapp, from Chrome
+4. **Compile and flash.** Click "Compile this layout", then flash it with Keymapp, from Chrome
    (or another Chromium browser), or with Zapp, as in ZSA's guide at <https://www.zsa.io/flash>.
-   Close Keymapp afterwards (see "Oryx live training or Keymapp" below). Once the Voyager is back,
-   the daemon finds it again and the Layout tab loads the new revision.
+   Keymapp can stay open (see "Oryx live training or Keymapp" below). Once the Voyager is back,
+   the daemon finds it again.
 
 ## First run
 
@@ -149,12 +142,15 @@ without reopening the window.
 The status bar at the bottom shows whether the M575 and the Voyager are connected, the active
 rotation profile and the Voyager's current layer.
 
-Then tell poorigator about your Oryx setup in the Layout tab:
+Then tell poorigator about your Oryx setup:
 
-1. Wait for the layout to show (the Voyager must be plugged in and the layout public).
-2. Click the mouse layer's tab and click **Use as mouse layer**. The tab gets an M.
-3. Click **Pick mouse-layer key**, then click your hold key. It gets an M.
-4. Click **Pick scroll key**, then click your scroll key. It gets an S.
+1. In the Mouse layer tab, tick **on** next to **Mouse layer** and set the mouse layer's number,
+   counting from 0 in Oryx's order.
+2. Find the column and row of your hold key and your scroll key: run
+   `nc -U "$XDG_RUNTIME_DIR/poorigator.sock"` in a terminal and press the key. The daemon prints a
+   line such as `{"type":"key","column":3,"row":1,"pressed":true}`. Ctrl+C ends it.
+3. In the Mouse layer tab, tick **on** next to **Hold key** and set its **column** and **row**.
+4. In the Scroll tab, tick **on** next to **Scroll key** and set its **column** and **row**.
 5. In the Rotation tab, click **Voyager mount**, drag the dial to the angle your M575 sits at on
    the mount, and click **Save to Voyager mount**.
 
@@ -196,9 +192,9 @@ hold the hold key the layer stays while it is down, and after mousing it stays f
 you let go.
 
 - **Mouse layer**: tick **on** and set the layer's number, counting from 0 in Oryx's order. Off,
-  the feature is idle. **Use as mouse layer** in the Layout tab sets it by clicking.
-- **Hold key**: tick **on** and set the key's **column** and **row** on the keyboard's matrix, or
-  use **Pick mouse-layer key** in the Layout tab. Optional: without it the ball alone switches the
+  the feature is idle.
+- **Hold key**: tick **on** and set the key's **column** and **row** on the keyboard's matrix
+  ("First run" step 2 shows how to find them). Optional: without it the ball alone switches the
   layer.
 - **Delay**: how long the layer stays after the ball stops (650 ms, the Navigator's default).
 - **Threshold**: how far the ball must move, in its own counts along one axis within 100 ms,
@@ -217,8 +213,8 @@ still work while the key is held. The scrolling follows the angle in force, so r
 "up" scrolls up in every rotation profile. Scrolling also counts as using the ball for the mouse
 layer.
 
-- **Scroll key**: tick **on** and set the key's **column** and **row**, or use **Pick scroll key**
-  in the Layout tab. Off, the feature is idle.
+- **Scroll key**: tick **on** and set the key's **column** and **row** ("First run" step 2).
+  Off, the feature is idle.
 - **Speed**: how far a roll scrolls (1 by default, from 0.01 to 100).
 
 The scrolling comes from a virtual mouse the daemon creates at start, `poorigator-scroll` in
@@ -226,29 +222,6 @@ The scrolling comes from a virtual mouse the daemon creates at start, `poorigato
 setting uses that name. The M575 is held only while the key is down: if the Voyager is unplugged,
 or the daemon stops or crashes, while the key is down, the M575 moves the cursor again at once. A
 button held when you let go of the scroll key is let go with it.
-
-### Layout
-
-The Voyager's layout as Oryx draws it: every key with its label and color, one tab per layer with
-Oryx's layer titles, and the layout's title and revision above them. The window downloads the
-revision the Voyager reports from Oryx, without a login. Each revision is downloaded once and kept
-in `~/.cache/poorigator/layouts/<layout id>/` (or under `$XDG_CACHE_HOME`). When Oryx cannot be
-reached, the newest kept revision is shown with a note that it may be old. Flashing a new revision
-refreshes the view once the Voyager reports it.
-
-The view follows the keyboard: it shows the layer the Voyager is on, and keys light up while held.
-Clicking another layer tab shows that layer until the Voyager's layer changes again.
-
-- **Try again**: shown with an error (for example "make it public in Oryx"); loads the layout
-  again.
-- **Use as mouse layer**: makes the shown layer the mouse layer (`mouse_layer.layer`).
-- **Pick mouse-layer key**, then a click on a key: makes it the mouse layer's hold key
-  (`mouse_layer.key`).
-- **Pick scroll key**, then a click on a key: makes it the scroll key (`scroll.key`).
-
-Clicking a pick button again cancels it. Small badges mark the choices: M on the mouse layer's tab
-and on its hold key, S on the scroll key. A key is picked by its position, so its badge shows on
-every layer.
 
 ## Settings file
 
@@ -264,15 +237,18 @@ is "regular".
 | `m575.usb_id` | `"046d:b027"` | How the daemon finds the M575. A change takes effect after a restart. | |
 | `profiles.regular` | `0` | The "Regular" angle, whole degrees clockwise. | Rotation |
 | `profiles.voyager_mount` | `0` | The "Voyager mount" angle. | Rotation |
-| `mouse_layer.layer` | unset | The mouse layer's number, from 0. Unset, the mouse layer is idle. | Mouse layer, Layout |
-| `mouse_layer.key` | unset | The hold key, `{ column = 0, row = 0 }`. | Mouse layer, Layout |
+| `mouse_layer.layer` | unset | The mouse layer's number, from 0. Unset, the mouse layer is idle. | Mouse layer |
+| `mouse_layer.key` | unset | The hold key, `{ column = 0, row = 0 }`. | Mouse layer |
 | `mouse_layer.delay_ms` | `650` | How long the layer stays after the ball stops, in milliseconds. | Mouse layer |
 | `mouse_layer.threshold` | `10` | Ball counts along one axis within 100 ms before the layer switches. | Mouse layer |
-| `scroll.key` | unset | The scroll key, `{ column = 0, row = 0 }`. Unset, scrolling is idle. | Scroll, Layout |
+| `scroll.key` | unset | The scroll key, `{ column = 0, row = 0 }`. Unset, scrolling is idle. | Scroll |
 | `scroll.speed` | `1.0` | How far a roll scrolls, from 0.01 to 100. | Scroll |
 
 If the file cannot be read, the daemon keeps it untouched, runs with the defaults and the window
 shows "Settings file: ..." with the problem: fix the file, then restart the daemon.
+
+Version 0.1 kept downloaded layouts in `~/.cache/poorigator/` (or under `$XDG_CACHE_HOME`).
+Nothing uses that folder any more: remove it by hand if you like.
 
 ## Limits and troubleshooting
 
@@ -297,16 +273,12 @@ when the M575 wakes from sleep (within about a second) or the Voyager is plugged
 
 ### Oryx live training or Keymapp
 
-The Voyager talks live to one program at a time, the last one that connected to it. Oryx's live
-training in the browser and Keymapp connect to it too, so while one of them is open poorigator may
-stop seeing key presses and layer changes, and its layer switches may not reach the keyboard.
-Close it, then restart the daemon (`systemctl --user restart poorigator`) or unplug and plug in the
-Voyager.
+Keymapp can stay open next to poorigator: the Voyager shares its link, and the daemon still gets
+every key press and layer change (checked with Keymapp 2.2.1). Use Keymapp to see the layout.
 
-### The layout does not show
-
-The Layout tab says "make it public in Oryx" when Oryx does not find the layout or it is private:
-make it public, then click **Try again**.
+Oryx's live training in the browser next to poorigator is not checked yet. If poorigator stops
+seeing key presses or layer changes while it is open, close it, then restart the daemon
+(`systemctl --user restart poorigator`) or unplug and plug in the Voyager.
 
 ### Scroll tab says it cannot create its virtual device
 
@@ -351,4 +323,4 @@ These values are first guesses, not yet tuned on the M575 and the Voyager:
   this is not a setting yet.
 - **The dial's sense**: the drawing turns clockwise, like Hyprland's rotation. If the arrow does
   not point the way the M575's front does at that angle, the drawing is wrong, not the rotation.
-- **Oryx live training and Keymapp** next to poorigator: what happens is not yet known.
+- **Oryx live training** next to poorigator: what happens is not yet known.

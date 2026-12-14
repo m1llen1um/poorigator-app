@@ -1,10 +1,9 @@
 //! The Scroll tab: the key that turns the ball into a scroll wheel while held (F4), and the speed.
-//! The Layout tab also picks the key by clicking.
 
 use eframe::egui::{self, DragValue};
 
 use super::Link;
-use super::mouse_layer::{PICK_HINT, finished, key_field};
+use super::mouse_layer::{finished, key_field};
 use crate::config::{SPEED, Section};
 use crate::ipc::Request;
 
@@ -31,7 +30,6 @@ pub fn show(ui: &mut egui::Ui, link: &mut Link) {
          moving the cursor, turned by the angle in force. Clicks still work. Speed scales how far \
          a roll scrolls.",
     );
-    ui.label(PICK_HINT);
     if let Some(idle) = idle {
         ui.colored_label(ui.visuals().warn_fg_color, format!("Idle: {idle}."));
     }

@@ -6,7 +6,7 @@
 //! in between.
 //!
 //! ```text
-//! <- {"type":"hello","version":1}
+//! <- {"type":"hello","version":2}
 //! -> {"type":"get_status"}
 //! <- {"type":"status","m575_connected":null,...,"active_profile":"regular",...}
 //! -> {"type":"set_config","section":{"scroll":{"speed":1.5}}}
@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use crate::config::{Config, Section};
 
 /// Bump on any change that an older window or daemon would misread.
-pub const PROTOCOL_VERSION: u32 = 1;
+pub const PROTOCOL_VERSION: u32 = 2;
 
 /// `$XDG_RUNTIME_DIR/poorigator.sock`.
 pub fn socket_path() -> Result<PathBuf, String> {
@@ -99,9 +99,6 @@ pub struct Status {
     pub rotation_problem: Option<String>,
     /// The Voyager's active layer.
     pub layer: Option<u8>,
-    /// From the Voyager's handshake.
-    pub layout_id: Option<String>,
-    pub layout_revision: Option<String>,
     /// Why the settings file is not used, `null` when it is fine.
     pub config_problem: Option<String>,
     /// Why the mouse layer stays idle, `null` when it is ready.

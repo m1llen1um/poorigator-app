@@ -325,18 +325,10 @@ impl<H: Hyprland> Core<H> {
                 self.broadcast(&Event::Layer { index });
                 self.push_status();
             }
-            HidEvent::FirmwareVersion {
-                layout_id,
-                revision_id,
-            } => {
-                self.status.layout_id = Some(layout_id);
-                self.status.layout_revision = Some(revision_id);
-                self.push_status();
-            }
             HidEvent::Disconnected => {
                 eprintln!("poorigator daemon: Voyager disconnected");
                 self.status.voyager_connected = Some(false);
-                self.status.layer = None; // the layout id stays: the last layout seen
+                self.status.layer = None;
                 self.mouse_layer.reset(); // nothing goes to a dead link
                 self.scroll.key(false); // the scroll key's release will never come
                 self.push_status();
@@ -739,8 +731,6 @@ mod tests {
         let status = core.status();
         assert_eq!(status.voyager_connected, Some(true));
         assert_eq!(status.layer, Some(2));
-        assert_eq!(status.layout_id.as_deref(), Some("abcd"));
-        assert_eq!(status.layout_revision.as_deref(), Some("efgh"));
         let mut lines = BufReader::new(theirs).lines();
         let mut seen = Vec::new();
         while !matches!(seen.last(), Some(Event::Key { .. })) {

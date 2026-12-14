@@ -9,7 +9,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use super::{Link, NOT_RUNNING, status_bar};
-use crate::config::{Config, Key};
+use crate::config::Config;
 use crate::ipc::{self, Event, Profile, Request, Status};
 
 /// A temporary folder, removed on drop.
@@ -166,26 +166,17 @@ fn status_bar_gives_the_reason_the_m575_is_not_read() {
 }
 
 #[test]
-fn keeps_the_keys_held_down_and_forgets_them_when_the_daemon_goes_away() {
-    let folder = Folder::new("keys");
+fn a_daemon_on_another_protocol_version_asks_for_a_restart() {
+    let folder = Folder::new("version");
     let listener = UnixListener::bind(folder.socket()).unwrap();
     let mut link = Link::start(folder.socket(), || {});
-    let mut daemon = Fake::accept(listener);
-    let key = |column, row, pressed| Event::Key {
-        column,
-        row,
-        pressed,
+    let (mut daemon, _) = listener.accept().unwrap();
+    let hello = Event::Hello {
+        version: ipc::PROTOCOL_VERSION - 1,
     };
-
-    daemon.push(&key(4, 4, true));
-    daemon.push(&key(0, 1, true));
-    daemon.push(&key(4, 4, false));
-    wait(&mut link, "one key held", |l| {
-        l.pressed == [Key { column: 0, row: 1 }]
-    });
-
-    drop(daemon);
-    wait(&mut link, "no key held without a daemon", |l| {
-        l.banner().is_some() && l.pressed.is_empty()
+    daemon.write_all(ipc::line(&hello).as_bytes()).unwrap();
+    wait(&mut link, "the restart banner", |l| {
+        l.banner()
+            .is_some_and(|b| b.ends_with("restart the daemon"))
     });
 }

@@ -1,5 +1,4 @@
-//! The Mouse layer tab: the settings of the ball's mouse layer (F3). The Layout tab also picks
-//! the layer and the key by clicking.
+//! The Mouse layer tab: the settings of the ball's mouse layer (F3).
 
 use eframe::egui::{self, DragValue, Response};
 
@@ -51,7 +50,6 @@ pub fn show(ui: &mut egui::Ui, link: &mut Link) {
          has been still for the delay, unless the hold key is down. The threshold is how far the \
          ball must move (in its own counts, within 100 ms) before the layer switches.",
     );
-    ui.label(PICK_HINT);
     if let Some(idle) = idle {
         ui.colored_label(ui.visuals().warn_fg_color, format!("Idle: {idle}."));
     }
@@ -60,10 +58,6 @@ pub fn show(ui: &mut egui::Ui, link: &mut Link) {
         link.send(&Request::SetConfig { section });
     }
 }
-
-/// Nobody should have to count columns and rows: the Layout tab picks by clicking.
-pub(super) const PICK_HINT: &str = "Easier: in the Layout tab, click a \"Pick ...\" button and \
-     then the key in the drawing. A key you press on the Voyager lights up there.";
 
 /// A key's column and row, unset while "on" is off. True once an edit is finished.
 pub(super) fn key_field(ui: &mut egui::Ui, key: &mut Option<Key>) -> bool {

@@ -5,7 +5,6 @@ pub mod daemon;
 pub mod devices;
 pub mod gui;
 pub mod ipc;
-pub mod layout;
 pub mod mouse_layer;
 pub mod rotation;
 pub mod scroll;

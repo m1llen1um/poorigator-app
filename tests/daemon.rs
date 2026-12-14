@@ -144,8 +144,11 @@ fn get_status_answers_with_a_status_line_of_nulls() {
     assert_eq!(status["type"], "status");
     assert_eq!(status["active_profile"], "regular");
     assert_eq!(status["angle"], 0);
-    for field in ["m575_connected", "voyager_connected", "layer", "layout_id"] {
+    for field in ["m575_connected", "voyager_connected", "layer"] {
         assert!(status[field].is_null(), "{field} in {status}");
+    }
+    for field in ["layout_id", "layout_revision"] {
+        assert!(status.get(field).is_none(), "{field} in {status}");
     }
     assert!(status["mouse_layer_idle"].is_string(), "{status}");
 }
