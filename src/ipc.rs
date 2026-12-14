@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::config::{Config, Section};
+use crate::config::{Config, ProfileMode, Section};
 
 /// Bump on any change that an older window or daemon would misread.
 pub const PROTOCOL_VERSION: u32 = 2;
@@ -92,6 +92,8 @@ pub struct Status {
     pub voyager_connected: Option<bool>,
     /// Never saved: every start is "regular".
     pub active_profile: Profile,
+    /// From the settings: in Automatic the Voyager picks `active_profile`.
+    pub profile_mode: ProfileMode,
     /// The M575's current angle, 0-359. `rotation_problem` says whether Hyprland took it.
     pub angle: Option<i32>,
     /// Why Hyprland did not take the angle, `null` when it answered `ok`. `ok` does not mean the

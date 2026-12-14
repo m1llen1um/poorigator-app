@@ -15,7 +15,7 @@ use signal_hook::consts::{SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
 use zapp_core::HidEvent;
 
-use crate::config::{self, Config, Section};
+use crate::config::{self, Config, ProfileMode, Section};
 use crate::devices::{m575, voyager};
 use crate::ipc::{self, Event, Profile, Request, Status};
 use crate::mouse_layer::MouseLayer;
@@ -178,6 +178,8 @@ struct Core<H> {
     scroll: Scroll,
     /// Why scrolling cannot work even with the key picked (no virtual device).
     scroll_problem: Option<String>,
+    /// Automatic: when "regular" is due, the Voyager having gone away (F2).
+    regular_at: Option<Instant>,
 }
 
 impl<H: Hyprland> Core<H> {
@@ -195,19 +197,19 @@ impl<H: Hyprland> Core<H> {
             mouse_layer: MouseLayer::new(config.mouse_layer.clone()),
             scroll: Scroll::default(),
             scroll_problem: None,
+            regular_at: None,
             config,
         };
         core.apply(core.config.profiles.regular);
         core
     }
 
-    /// The mouse layer's delay is a `recv_timeout` deadline.
+    /// The mouse layer's delay and the automatic profile's are `recv_timeout` deadlines.
     fn run(mut self, rx: Receiver<Msg>) {
         loop {
-            // Checked every turn, so a busy channel cannot hold the switch back.
-            let back = self.mouse_layer.tick(Instant::now());
-            self.set_layer(back);
-            let wait = (self.mouse_layer.deadline()).map_or(Duration::MAX, |d| {
+            // Checked every turn, so a busy channel cannot hold a switch back.
+            let next = self.tick(Instant::now());
+            let wait = next.map_or(Duration::MAX, |d| {
                 d.saturating_duration_since(Instant::now())
             });
             match rx.recv_timeout(wait) {
@@ -221,6 +223,22 @@ impl<H: Hyprland> Core<H> {
         if let Some(voyager) = self.voyager.take() {
             voyager.close();
         }
+    }
+
+    /// Acts on the deadlines that passed by `now`; returns the next one.
+    fn tick(&mut self, now: Instant) -> Option<Instant> {
+        let back = self.mouse_layer.tick(now);
+        self.set_layer(back);
+        if self.regular_at.is_some_and(|at| now >= at) {
+            self.regular_at = None;
+            self.switch(Profile::Regular);
+            self.push_status();
+        }
+        self.mouse_layer
+            .deadline()
+            .into_iter()
+            .chain(self.regular_at)
+            .min()
     }
 
     fn handle(&mut self, msg: Msg) {
@@ -293,6 +311,10 @@ impl<H: Hyprland> Core<H> {
             Msg::VoyagerConnected => {
                 eprintln!("poorigator daemon: Voyager connected");
                 self.status.voyager_connected = Some(true);
+                self.regular_at = None;
+                if self.config.profiles.mode == ProfileMode::Automatic {
+                    self.switch(Profile::VoyagerMount);
+                }
                 self.push_status();
             }
             Msg::Voyager(event) => self.voyager_event(event),
@@ -331,6 +353,11 @@ impl<H: Hyprland> Core<H> {
                 self.status.layer = None;
                 self.mouse_layer.reset(); // nothing goes to a dead link
                 self.scroll.key(false); // the scroll key's release will never come
+                let profiles = &self.config.profiles;
+                if profiles.mode == ProfileMode::Automatic {
+                    let delay = Duration::from_millis(profiles.return_delay_ms);
+                    self.regular_at = Some(Instant::now() + delay);
+                }
                 self.push_status();
             }
             _ => {}
@@ -355,8 +382,8 @@ impl<H: Hyprland> Core<H> {
                 preview: false,
             } => self.save_profile(self.status.active_profile, degrees),
             Request::SelectProfile { name } => {
-                self.status.active_profile = name;
-                self.apply(self.config.profiles.get(name));
+                self.regular_at = None; // a pick by hand holds until the next plug or unplug
+                self.select(name);
                 self.status_reply(client)
             }
             Request::SaveProfile { name, degrees } => self.save_profile(name, degrees),
@@ -365,9 +392,22 @@ impl<H: Hyprland> Core<H> {
 
     fn set_config(&mut self, section: Section) -> Event {
         let (mut config, key) = (self.config.clone(), self.config.scroll.key);
+        let mode = config.profiles.mode;
         config.set(section);
         if let Err(message) = self.save(config) {
             return Event::Error { message };
+        }
+        match self.config.profiles.mode {
+            ProfileMode::Manual => self.regular_at = None, // the current profile stays
+            ProfileMode::Automatic if mode == ProfileMode::Manual => {
+                let voyager_in = self.status.voyager_connected == Some(true);
+                self.switch(if voyager_in {
+                    Profile::VoyagerMount
+                } else {
+                    Profile::Regular
+                });
+            }
+            ProfileMode::Automatic => {}
         }
         (self.mouse_layer).set(Instant::now(), self.config.mouse_layer.clone());
         if self.config.scroll.key != key {
@@ -412,6 +452,20 @@ impl<H: Hyprland> Core<H> {
         Ok(())
     }
 
+    /// Makes the profile active and applies its saved angle.
+    fn select(&mut self, name: Profile) {
+        self.status.active_profile = name;
+        self.apply(self.config.profiles.get(name));
+    }
+
+    /// The automatic profile's switch: nothing is applied when `name` is active already.
+    fn switch(&mut self, name: Profile) {
+        if self.status.active_profile != name {
+            eprintln!("poorigator daemon: automatic profile: {name:?}");
+            self.select(name);
+        }
+    }
+
     /// Sends the angle to Hyprland and puts the outcome in the status. An unreachable Hyprland is
     /// tried again when the reload listener reaches its event socket.
     fn apply(&mut self, degrees: i32) {
@@ -427,6 +481,7 @@ impl<H: Hyprland> Core<H> {
 
     fn status(&self) -> Status {
         Status {
+            profile_mode: self.config.profiles.mode,
             // The hold key is optional: without it the ball alone switches the layer.
             mouse_layer_idle: match self.config.mouse_layer.layer {
                 None => Some("the mouse layer is not picked".into()),
@@ -634,6 +689,109 @@ mod tests {
         core.handle(Msg::HyprlandReloaded);
         assert_eq!(core.hyprland.sent.len(), 3);
         assert_eq!(turned(&core), rotation::command("ergo-m575-mouse", 40));
+    }
+
+    fn automatic(name: &str) -> Core<Fake> {
+        let mut core = core(name, "ok");
+        core.config.profiles.mode = ProfileMode::Automatic;
+        core
+    }
+
+    fn unplugged() -> Msg {
+        Msg::Voyager(HidEvent::Disconnected)
+    }
+
+    const LATER: Duration = Duration::from_secs(3600);
+
+    #[test]
+    fn manual_ignores_the_voyager_coming_and_going() {
+        let mut core = core("manual", "ok");
+        core.handle(Msg::VoyagerConnected);
+        core.handle(unplugged());
+        assert_eq!(core.tick(Instant::now()), None, "nothing pending");
+        core.tick(Instant::now() + LATER);
+        assert_eq!(core.hyprland.sent.len(), 1, "only the start's regular");
+        assert_eq!(core.status().active_profile, Profile::Regular);
+        assert_eq!(core.status().profile_mode, ProfileMode::Manual);
+    }
+
+    #[test]
+    fn automatic_turns_to_the_voyager_mount_when_the_voyager_connects() {
+        let mut core = automatic("auto-plug");
+        core.handle(Msg::VoyagerConnected);
+        assert_eq!(turned(&core), rotation::command("ergo-m575-mouse", 35));
+        let status = core.status();
+        assert_eq!(status.active_profile, Profile::VoyagerMount);
+        assert_eq!(status.profile_mode, ProfileMode::Automatic);
+    }
+
+    #[test]
+    fn automatic_turns_back_to_regular_once_the_voyager_is_gone_for_the_delay() {
+        let mut core = automatic("auto-unplug");
+        core.handle(Msg::VoyagerConnected);
+        core.handle(unplugged());
+        assert!(
+            core.tick(Instant::now()).is_some(),
+            "the loop wakes up for it"
+        );
+        assert_eq!(core.status().active_profile, Profile::VoyagerMount);
+        core.tick(Instant::now() + Duration::from_millis(5000));
+        assert_eq!(core.status().active_profile, Profile::Regular);
+        assert_eq!(turned(&core), rotation::command("ergo-m575-mouse", 0));
+    }
+
+    #[test]
+    fn a_reconnect_within_the_delay_keeps_the_voyager_mount_and_applies_nothing() {
+        let mut core = automatic("auto-replug");
+        core.handle(Msg::VoyagerConnected);
+        core.handle(unplugged());
+        core.handle(Msg::VoyagerConnected);
+        core.tick(Instant::now() + LATER);
+        assert_eq!(
+            core.hyprland.sent.len(),
+            2,
+            "the start's regular, the mount once"
+        );
+        assert_eq!(core.status().active_profile, Profile::VoyagerMount);
+    }
+
+    #[test]
+    fn a_profile_picked_by_hand_in_automatic_holds_until_the_next_plug_or_unplug() {
+        let mut core = automatic("auto-hand");
+        core.handle(Msg::VoyagerConnected);
+        let name = Profile::Regular;
+        core.answer(0, Request::SelectProfile { name });
+        core.tick(Instant::now() + LATER);
+        assert_eq!(core.status().active_profile, Profile::Regular);
+        core.handle(unplugged());
+        core.handle(Msg::VoyagerConnected);
+        assert_eq!(core.status().active_profile, Profile::VoyagerMount);
+        // Picked after an unplug: the pending switch to regular does not undo it.
+        core.handle(unplugged());
+        let name = Profile::VoyagerMount;
+        core.answer(0, Request::SelectProfile { name });
+        core.tick(Instant::now() + LATER);
+        assert_eq!(core.status().active_profile, Profile::VoyagerMount);
+    }
+
+    #[test]
+    fn switching_to_automatic_applies_the_voyager_rule_and_back_to_manual_keeps_the_profile() {
+        let mut core = core("auto-switch", "ok");
+        core.handle(Msg::VoyagerConnected);
+        let mut profiles = core.config.profiles.clone();
+        profiles.mode = ProfileMode::Automatic;
+        let section = Section::Profiles(profiles.clone());
+        core.answer(0, Request::SetConfig { section });
+        assert_eq!(core.status().active_profile, Profile::VoyagerMount);
+        assert_eq!(turned(&core), rotation::command("ergo-m575-mouse", 35));
+
+        core.handle(unplugged());
+        profiles.mode = ProfileMode::Manual;
+        let section = Section::Profiles(profiles);
+        core.answer(0, Request::SetConfig { section });
+        core.tick(Instant::now() + LATER);
+        assert_eq!(core.status().active_profile, Profile::VoyagerMount);
+        fs::remove_file(&core.config_path).unwrap();
     }
 
     #[test]

@@ -6,7 +6,8 @@ poorigator gives a ZSA Voyager and a Logitech ERGO M575 trackball some of what Z
 does for the Voyager, on Linux with Hyprland:
 
 - **Rotation:** turns the M575's cursor movement to match the angle the trackball sits at, with
-  two profiles ("Regular" and "Voyager mount") you switch by hand.
+  two profiles ("Regular" and "Voyager mount") you switch by hand, or that follow the Voyager
+  being plugged in or out (Automatic).
 - **Mouse layer:** moving the ball switches the Voyager to your mouse layer and back once the ball
   stops. A key you hold keeps the layer on.
 - **Ball scroll:** while you hold a scroll key on the Voyager, the ball scrolls instead of moving
@@ -168,6 +169,15 @@ start applies the "regular" profile, and after a Hyprland config reload (`hyprct
 current angle is applied again. If Hyprland refuses the angle or cannot be reached, the tab says
 why.
 
+**Manual or Automatic** (`profiles.mode` in the settings file, Manual by default). In Manual you
+switch the profiles by hand. In Automatic the Voyager picks them: when it connects, "Voyager mount"
+applies at once, also right after a start with it plugged in; when it goes away, "regular" applies
+once it has been gone for `profiles.return_delay_ms` (5 seconds by default), so a short drop or a
+replug changes nothing. A flash takes longer than that, so the mouse turns to "regular" for a
+moment. A profile you pick by hand holds until the next plug or unplug, or the next start. The
+M575 going to sleep and waking changes nothing. Switching from Manual to Automatic applies the
+Voyager's profile at once; switching back to Manual keeps the current one.
+
 The tab shows the M575 from above, turned clockwise by the angle in force, with an arrow marked N
 on the ball.
 
@@ -229,12 +239,14 @@ button held when you let go of the scroll key is let go with it.
 defaults on its first start and reads it when it starts. The window saves your changes at once
 (the comments in the first file are not kept). After editing the file by hand, restart the daemon
 with `systemctl --user restart poorigator`. The active rotation profile is not saved: every start
-is "regular".
+is "regular" (in Automatic the Voyager then picks it).
 
 | Setting | Default | What it is | In the window |
 |---|---|---|---|
 | `m575.hyprland_device` | `"ergo-m575-mouse"` | The M575's name in `hyprctl devices`, used to rotate it. Must not contain `"`, `\` or a newline. | |
 | `m575.usb_id` | `"046d:b027"` | How the daemon finds the M575. A change takes effect after a restart. | |
+| `profiles.mode` | `"manual"` | `"manual"`: profiles switched by hand. `"automatic"`: the Voyager plugged in picks "Voyager mount", gone picks "regular". | |
+| `profiles.return_delay_ms` | `5000` | Automatic: how long the Voyager must be gone before "regular", in milliseconds, from 0 to 600000. | |
 | `profiles.regular` | `0` | The "Regular" angle, whole degrees clockwise. | Rotation |
 | `profiles.voyager_mount` | `0` | The "Voyager mount" angle. | Rotation |
 | `mouse_layer.layer` | unset | The mouse layer's number, from 0. Unset, the mouse layer is idle. | Mouse layer |

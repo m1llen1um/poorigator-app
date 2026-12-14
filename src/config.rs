@@ -1,5 +1,5 @@
 //! The settings file, `$XDG_CONFIG_HOME/poorigator/config.toml`. The active profile is not in it:
-//! every start is "regular" (F2).
+//! every start is "regular", then in Automatic the Voyager picks it (F2).
 
 use std::path::{Path, PathBuf};
 use std::{env, fs, io};
@@ -13,9 +13,11 @@ pub const DEFAULT_TOML: &str = r#"[m575]
 hyprland_device = "ergo-m575-mouse"
 usb_id = "046d:b027"
 
-[profiles]            # whole degrees, clockwise
-regular = 0
+[profiles]
+regular = 0           # whole degrees, clockwise
 voyager_mount = 0
+mode = "manual"       # or "automatic": the Voyager plugged in picks "voyager_mount"
+return_delay_ms = 5000 # automatic: the Voyager gone this long picks "regular"
 
 [mouse_layer]
 delay_ms = 650        # the Navigator's default
@@ -30,6 +32,9 @@ speed = 1.0
 
 /// The allowed `scroll.speed`.
 pub const SPEED: std::ops::RangeInclusive<f64> = 0.01..=100.0;
+
+/// The allowed `profiles.return_delay_ms`.
+pub const RETURN_DELAY_MS: std::ops::RangeInclusive<u64> = 0..=600_000;
 
 // `serde(default)` everywhere: a file from an older version, missing a newer field, still loads.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -48,12 +53,26 @@ pub struct M575 {
     pub usb_id: String,
 }
 
-/// Whole degrees, clockwise.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+/// The angles are whole degrees, clockwise.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Profiles {
     pub regular: i32,
     pub voyager_mount: i32,
+    pub mode: ProfileMode,
+    /// Automatic: how long the Voyager is gone before "regular".
+    pub return_delay_ms: u64,
+}
+
+/// Who picks the active profile (F2).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProfileMode {
+    /// By hand only.
+    #[default]
+    Manual,
+    /// The Voyager plugged in means "Voyager mount", gone for `return_delay_ms` means "regular".
+    Automatic,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -97,6 +116,17 @@ impl Default for M575 {
         M575 {
             hyprland_device: "ergo-m575-mouse".into(),
             usb_id: "046d:b027".into(),
+        }
+    }
+}
+
+impl Default for Profiles {
+    fn default() -> Self {
+        Profiles {
+            regular: 0,
+            voyager_mount: 0,
+            mode: ProfileMode::Manual,
+            return_delay_ms: 5000,
         }
     }
 }
@@ -145,6 +175,12 @@ impl Config {
         if !SPEED.contains(&speed) {
             return Err(format!(
                 "scroll.speed must be between 0.01 and 100: {speed}"
+            ));
+        }
+        let delay = self.profiles.return_delay_ms;
+        if !RETURN_DELAY_MS.contains(&delay) {
+            return Err(format!(
+                "profiles.return_delay_ms must be between 0 and 600000: {delay}"
             ));
         }
         Ok(())
@@ -231,6 +267,7 @@ mod tests {
     fn saved_settings_load_back_the_same() {
         let mut config = Config::default();
         config.mouse_layer.layer = Some(3);
+        config.profiles.mode = ProfileMode::Automatic;
         config.scroll.key = Some(Key { column: 5, row: 2 });
         let text = toml::to_string(&config).unwrap();
         assert_eq!(toml::from_str::<Config>(&text).unwrap(), config);
@@ -241,6 +278,22 @@ mod tests {
         let config: Config = toml::from_str("[profiles]\nregular = 35\n").unwrap();
         assert_eq!(config.profiles.regular, 35);
         assert_eq!(config.mouse_layer.delay_ms, 650);
+    }
+
+    #[test]
+    fn a_file_without_the_profile_mode_loads_as_manual_with_a_5000_ms_delay() {
+        let config: Config = toml::from_str("[profiles]\nregular = 35\n").unwrap();
+        assert_eq!(config.profiles.mode, ProfileMode::Manual);
+        assert_eq!(config.profiles.return_delay_ms, 5000);
+    }
+
+    #[test]
+    fn return_delay_over_ten_minutes_is_refused() {
+        let mut config = Config::default();
+        config.profiles.return_delay_ms = 600_000;
+        assert_eq!(config.check(), Ok(()));
+        config.profiles.return_delay_ms = 600_001;
+        assert!(config.check().is_err());
     }
 
     #[test]

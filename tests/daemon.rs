@@ -143,6 +143,7 @@ fn get_status_answers_with_a_status_line_of_nulls() {
     let status: serde_json::Value = serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap();
     assert_eq!(status["type"], "status");
     assert_eq!(status["active_profile"], "regular");
+    assert_eq!(status["profile_mode"], "manual");
     assert_eq!(status["angle"], 0);
     for field in ["m575_connected", "voyager_connected", "layer"] {
         assert!(status[field].is_null(), "{field} in {status}");
