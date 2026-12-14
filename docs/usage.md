@@ -174,30 +174,35 @@ start applies the "regular" profile, and after a Hyprland config reload (`hyprct
 current angle is applied again. If Hyprland refuses the angle or cannot be reached, the tab says
 why.
 
-**Manual or Automatic** (`profiles.mode` in the settings file, Manual by default). In Manual you
-switch the profiles by hand. In Automatic the Voyager picks them: when it connects, "Voyager mount"
-applies at once, also right after a start with it plugged in; when it goes away, "regular" applies
-once it has been gone for `profiles.return_delay_ms` (5 seconds by default), so a short drop or a
-replug changes nothing. A flash takes longer than that, so the mouse turns to "regular" for a
-moment. A profile you pick by hand holds until the next plug or unplug, or the next start. The
-M575 going to sleep and waking changes nothing. Switching from Manual to Automatic applies the
-Voyager's profile at once; switching back to Manual keeps the current one.
+The tab has two parts, **Profile** and **Profile switching**.
 
-The tab shows the M575 from above, turned clockwise by the angle in force, with an arrow marked N
-on the ball.
+**Profile** shows the M575 from above, turned clockwise by the angle in force, with an arrow marked
+N on the ball: the arrow is the M575's front.
 
-- **Regular** and **Voyager mount**: each shows its saved angle; the active one is highlighted.
-  Clicking one applies its angle.
-- **The dial**: drag around the ball to turn it. The cursor follows while you drag; nothing is
-  saved yet.
-- **Angle**: type degrees and press Enter (or click elsewhere) to turn it. Any whole number works;
-  400 is 40.
+- **Active profile**, **Regular** or **Voyager mount**: each shows its saved angle; the active one
+  is highlighted. Clicking one applies its angle.
+- **The dial**: drag around the ball to turn it (or click a point on the ring). The cursor follows
+  while you drag; nothing is saved yet.
+- **Angle**: type degrees and press Enter (or click elsewhere) to turn it; the arrow keys step by
+  one. Any whole number works; 400 is 40.
 - **Save to <profile>**: stores the shown angle into the active profile.
 - **Revert**: applies the active profile's saved angle again.
 
 Save and Revert are enabled only while the shown angle differs from the saved one. An unsaved
 angle stays in force, also after the window closes, until another profile is picked or the daemon
 restarts. Between 160 and 220 degrees the tab warns that the scroll wheel turns the other way.
+
+**Profile switching**, **Manual** or **Automatic** (`profiles.mode` in the settings file, Manual by
+default). In Manual you switch the profiles by hand. In Automatic the Voyager picks them: when it
+connects, "Voyager mount" applies at once, also right after a start with it plugged in; when it
+goes away, "regular" applies once it has been gone for **Return to regular after** (shown only in
+Automatic; `profiles.return_delay_ms`, 5 seconds by default), so a short drop or a replug changes
+nothing. A flash takes about 14 seconds, longer than the default delay, so the mouse turns to
+"regular" for a moment while you flash; a delay over 14 seconds keeps "Voyager mount" through it.
+In Automatic the profile buttons still work: a profile you pick by hand holds until the next plug
+or unplug, or the next start, and the status line says "(Automatic)". The M575 going to sleep and
+waking changes nothing. Switching from Manual to Automatic applies the Voyager's profile at once;
+switching back to Manual keeps the current one.
 
 ### Mouse layer
 
@@ -256,8 +261,8 @@ is "regular" (in Automatic the Voyager then picks it).
 |---|---|---|---|
 | `m575.hyprland_device` | `"ergo-m575-mouse"` | The M575's name in `hyprctl devices`, used to rotate it. Must not contain `"`, `\` or a newline. | |
 | `m575.usb_id` | `"046d:b027"` | How the daemon finds the M575. A change takes effect after a restart. | |
-| `profiles.mode` | `"manual"` | `"manual"`: profiles switched by hand. `"automatic"`: the Voyager plugged in picks "Voyager mount", gone picks "regular". | |
-| `profiles.return_delay_ms` | `5000` | Automatic: how long the Voyager must be gone before "regular", in milliseconds, from 0 to 600000. | |
+| `profiles.mode` | `"manual"` | `"manual"`: profiles switched by hand. `"automatic"`: the Voyager plugged in picks "Voyager mount", gone picks "regular". | Rotation |
+| `profiles.return_delay_ms` | `5000` | Automatic: how long the Voyager must be gone before "regular", in milliseconds, from 0 to 600000. | Rotation |
 | `profiles.regular` | `0` | The "Regular" angle, whole degrees clockwise. | Rotation |
 | `profiles.voyager_mount` | `0` | The "Voyager mount" angle. | Rotation |
 | `mouse_layer.layer` | unset | The mouse layer's number, from 0. Unset, the mouse layer is idle. | Mouse layer |
