@@ -490,4 +490,70 @@ h1 + h2,
 
 /* ---- Mouse layer tab (card 25) ---- */
 
-/* ---- Scroll tab (card 25) ---- */
+/* Also the Scroll tab's: the intro, the idle notice, a key with Pick and Clear, a unit. */
+:is(#mouse-layer, #scroll) .intro {
+  margin: 0 0 24px;
+  color: var(--muted);
+}
+
+:is(#mouse-layer, #scroll) .idle {
+  margin: 0 0 16px;
+  padding: 10px 16px;
+  border: 1px solid var(--accent-strong);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+}
+
+:is(#mouse-layer, #scroll) .why {
+  color: var(--accent-strong);
+}
+
+:is(#mouse-layer, #scroll) .pick {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The key as a pill; outlined in the accent while waiting for a press. */
+:is(#mouse-layer, #scroll) .chip {
+  margin-right: 4px;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--control);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+:is(#mouse-layer, #scroll) .chip.none {
+  color: var(--muted);
+}
+
+:is(#mouse-layer, #scroll) .chip.waiting {
+  border-color: var(--accent-strong);
+  box-shadow: 0 0 0 1px var(--accent-strong);
+  animation: waiting 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes waiting {
+  to {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent);
+  }
+}
+
+:is(#mouse-layer, #scroll) .with-unit {
+  flex: none;
+  color: var(--muted);
+}
+
+:is(#mouse-layer, #scroll) .field:disabled {
+  opacity: 0.5;
+}
+
+/* No spin arrows, as in the Rotation tab; the arrow keys still step by one. */
+:is(#mouse-layer, #scroll) .field::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+}
+
+/* ---- Scroll tab (card 25): the parts in the Mouse layer section above ---- */

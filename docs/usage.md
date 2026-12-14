@@ -147,14 +147,12 @@ the Voyager's current layer.
 
 Then tell poorigator about your Oryx setup:
 
-1. In the Mouse layer tab, tick **on** next to **Mouse layer** and set the mouse layer's number,
-   counting from 0 in Oryx's order.
-2. Find the column and row of your hold key and your scroll key: run
-   `nc -U "$XDG_RUNTIME_DIR/poorigator.sock"` in a terminal and press the key. The daemon prints a
-   line such as `{"type":"key","column":3,"row":1,"pressed":true}`. Ctrl+C ends it.
-3. In the Mouse layer tab, tick **on** next to **Hold key** and set its **column** and **row**.
-4. In the Scroll tab, tick **on** next to **Scroll key** and set its **column** and **row**.
-5. In the Rotation tab, click **Voyager mount**, drag the dial to the angle your M575 sits at on
+1. In the Mouse layer tab, turn on the switch next to **Mouse layer**, type the mouse layer's
+   number, counting from 0 in Oryx's order, and press Enter.
+2. In the same tab, click **Pick** next to **Hold key**, then press your hold key on the Voyager.
+   The tab shows its position, such as "column 0, row 5".
+3. In the Scroll tab, click **Pick** next to **Scroll key**, then press your scroll key.
+4. In the Rotation tab, click **Voyager mount**, drag the dial to the angle your M575 sits at on
    the mount, and click **Save to Voyager mount**.
 
 Try it: roll the ball and the status line's layer changes to the mouse layer, then back about
@@ -211,19 +209,24 @@ the ball has been still for the delay the daemon switches back to the layer you 
 hold the hold key the layer stays while it is down, and after mousing it stays for the delay once
 you let go.
 
-- **Mouse layer**: tick **on** and set the layer's number, counting from 0 in Oryx's order. Off,
-  the feature is idle.
-- **Hold key**: tick **on** and set the key's **column** and **row** on the keyboard's matrix
-  ("First run" step 2 shows how to find them). Optional: without it the ball alone switches the
-  layer.
+- **Mouse layer**: the layer's number, counting from 0 in Oryx's order, and a switch. Off, the
+  feature is idle. Turned on with no number yet, nothing is saved until you type one.
+- **Hold key**: optional; without it the ball alone switches the layer. See "Picking a key" below.
 - **Delay**: how long the layer stays after the ball stops (650 ms, the Navigator's default).
 - **Threshold**: how far the ball must move, in its own counts along one axis within 100 ms,
   before the layer switches (10, as QMK's auto mouse layer). Raise it if a bump of the ball
   switches the layer.
 
-A change is saved once you finish it (a click, the end of a drag, or leaving a typed field). When
-the feature cannot work, the tab says why, for example "Idle: the mouse layer is not picked." or
-"Idle: the M575 is found but not readable (udev rule installed?)."
+A number is saved when you press Enter or leave its box; a value out of range puts the saved one
+back. When the feature cannot work, the tab says why, for example "Idle: the mouse layer is not
+picked." or "Idle: the M575 is found but not readable (udev rule installed?)."
+
+**Picking a key.** The hold key and the scroll key show as "column C, row R" (the key's place on the
+keyboard's matrix), or "None". Click **Pick**, and the tab says "Press the key on the Voyager":
+the next key you press on the Voyager becomes the setting, saved at once and shown in every open
+poorigator window. To cancel, click **Cancel** (the same button), press Esc, or switch to another
+tab or window; the old key stays. **Clear** unsets the key. With the Voyager not connected, Pick
+is disabled and the row says so.
 
 ### Scroll
 
@@ -233,8 +236,8 @@ still work while the key is held. The scrolling follows the angle in force, so r
 "up" scrolls up in every rotation profile. Scrolling also counts as using the ball for the mouse
 layer.
 
-- **Scroll key**: tick **on** and set the key's **column** and **row** ("First run" step 2).
-  Off, the feature is idle.
+- **Scroll key**: picked as in "Picking a key" (Mouse layer above). Unset ("None"), the feature
+  is idle.
 - **Speed**: how far a roll scrolls (1 by default, from 0.01 to 100).
 
 The scrolling comes from a virtual mouse the daemon creates at start, `poorigator-scroll` in
