@@ -1,6 +1,6 @@
 [package]
 name = "poorigator"      # bin poorigator, lib poorigator
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 description = "A poor man's Navigator for the ZSA Voyager, powered by a Logitech M575"
 license = "MIT"

@@ -2,6 +2,8 @@
 
 **A poor man's Navigator for the ZSA Voyager, powered by a Logitech M575.**
 
+![The Rotation tab in the Voyager mount profile: the M575 turned 230 degrees on the dial, switched automatically when the Voyager is plugged in](docs/images/rotation-voyager-mount.png)
+
 - The guide: [docs/usage.md](docs/usage.md).
 - Feature candidates: [roadmap/](roadmap/README.md).
 
