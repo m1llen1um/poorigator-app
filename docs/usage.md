@@ -37,7 +37,9 @@ needs ZSA's own udev rule (package `zsa-udev`, or see step 3 below).
 ## Install from a release
 
 A release has a tarball for Linux x86_64 with the built binary and the `packaging/` files, so you
-do not need Rust. Download `poorigator-<version>-x86_64-unknown-linux-gnu.tar.gz` from the
+do not need Rust. The binary needs WebKitGTK 4.1 (`webkit2gtk-4.1` on Arch, `libwebkit2gtk-4.1-0`
+on Debian and Ubuntu), the daemon too, as it is the same binary. Download
+`poorigator-<version>-x86_64-unknown-linux-gnu.tar.gz` from the
 [releases](https://github.com/m1llen1um/poorigator-app/releases) page, unpack it, and run from the
 unpacked folder:
 
@@ -59,8 +61,9 @@ launcher. Two notes from "Install from source" below apply here too: the Voyager
 
 ## Install from source
 
-You need Rust (`rustup`, stable), WebKitGTK 4.1 for the window (`sudo pacman -S webkit2gtk-4.1`;
-Keymapp needs it too, so you may have it) and this repository's folder. From that folder:
+You need Rust (`rustup`, stable), WebKitGTK 4.1 (`sudo pacman -S webkit2gtk-4.1`: the window
+draws with it and the binary links it; Keymapp needs it too, so you may have it) and this
+repository's folder. From that folder:
 
 1. Build and install the binary into `~/.cargo/bin`:
 
@@ -225,8 +228,8 @@ picked." or "Idle: the M575 is found but not readable (udev rule installed?)."
 keyboard's matrix), or "None". Click **Pick**, and the tab says "Press the key on the Voyager":
 the next key you press on the Voyager becomes the setting, saved at once and shown in every open
 poorigator window. To cancel, click **Cancel** (the same button), press Esc, or switch to another
-tab or window; the old key stays. **Clear** unsets the key. With the Voyager not connected, Pick
-is disabled and the row says so.
+tab; the old key stays. **Clear** unsets the key. With the Voyager not connected, Pick is disabled
+and the row says so.
 
 ### Scroll
 

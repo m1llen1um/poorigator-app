@@ -97,8 +97,8 @@ export function mount(section, app) {
   section.innerHTML = `
     <div class="column">
       <h1>Mouse layer</h1>
-      <p class="intro">Moving the ball switches the Voyager to the mouse layer. It switches back
-        once the ball has been still for the delay, unless the hold key is down.</p>
+      <p class="intro">Moving the ball switches the Voyager to the mouse layer, and back once it
+        is still.</p>
       <p class="idle" hidden></p>
       <div class="card">
         <div class="row">

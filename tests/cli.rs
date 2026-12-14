@@ -11,8 +11,14 @@ fn run(args: &[&str]) -> String {
 
 #[test]
 fn version_prints_name_and_version() {
-    assert_eq!(run(&["--version"]), "poorigator 0.1.0\n");
-    assert_eq!(run(&["daemon", "--version"]), "poorigator-daemon 0.1.0\n");
+    assert_eq!(
+        run(&["--version"]),
+        concat!("poorigator ", env!("CARGO_PKG_VERSION"), "\n")
+    );
+    assert_eq!(
+        run(&["daemon", "--version"]),
+        concat!("poorigator-daemon ", env!("CARGO_PKG_VERSION"), "\n")
+    );
 }
 
 #[test]

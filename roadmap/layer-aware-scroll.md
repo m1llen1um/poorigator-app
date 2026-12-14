@@ -14,5 +14,6 @@ already receives the keyboard's layer changes, so it reacts to them directly. Th
 
 ## Open questions
 
-- Pick the layers in the Layout tab, the same way the mouse layer is picked?
+- Pick the layers in the Scroll tab, as numbers the way the mouse layer is set, or by holding
+  the layer on the Voyager while a "Pick" waits, like the scroll key?
 - What wins when the mouse layer and a scroll layer are both involved?

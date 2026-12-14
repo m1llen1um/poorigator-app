@@ -30,6 +30,8 @@ const m575 = `
 export function mount(section, app) {
   section.innerHTML = `
     <div class="column rotation">
+      <h1>Rotation</h1>
+      <p class="intro">Turns the cursor movement to match the angle the M575 sits at.</p>
       <h2>Profile</h2>
       <div class="card">
         <div class="row">

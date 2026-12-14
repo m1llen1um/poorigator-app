@@ -2,6 +2,10 @@
 
 Feature candidates for poorigator.
 
+Version 0.2 brought the window in a Keymapp-like look (Tauri, light and dark theme), the
+automatic rotation profile and press to pick for the hold and scroll keys; the layout viewer left
+it (Keymapp shows the layout).
+
 ## Next version
 
 | Candidate | Summary |

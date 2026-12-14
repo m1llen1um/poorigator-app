@@ -5,8 +5,9 @@ Not a feature of its own: knowing what poorigator does in every situation, and s
 ## Problem
 
 It is not clear how the app behaves as things around it change, and the window shows little of
-it: a status bar (M575 and Voyager connected or not, the rotation profile, the layer) and a banner
-when the daemon is not running.
+it: a status line (M575 and Voyager connected or not, the rotation profile and whether it is
+Automatic, the layer), the idle reasons on the Mouse layer and Scroll tabs, and a banner when the
+daemon is not running.
 
 The situations to understand:
 
@@ -26,5 +27,5 @@ The situations to understand:
 
 ## Open questions
 
-- How should the window show the states: a richer status bar, or a tab of its own?
+- How should the window show the states: a richer status line, or a tab of its own?
 - Which other mice count: other variants of the M575 only, or any trackball?

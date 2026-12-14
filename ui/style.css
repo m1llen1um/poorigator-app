@@ -142,7 +142,14 @@ h2 {
   font-weight: 600;
 }
 
+/* Every tab opens with an h1 and a one-line intro. */
+.intro {
+  margin: 0 0 24px;
+  color: var(--muted);
+}
+
 h1 + h2,
+.intro + h2,
 .column > h2:first-child {
   margin-top: 0;
 }
@@ -490,12 +497,7 @@ h1 + h2,
 
 /* ---- Mouse layer tab (card 25) ---- */
 
-/* Also the Scroll tab's: the intro, the idle notice, a key with Pick and Clear, a unit. */
-:is(#mouse-layer, #scroll) .intro {
-  margin: 0 0 24px;
-  color: var(--muted);
-}
-
+/* Also the Scroll tab's: the idle notice, a key with Pick and Clear, a unit. */
 :is(#mouse-layer, #scroll) .idle {
   margin: 0 0 16px;
   padding: 10px 16px;

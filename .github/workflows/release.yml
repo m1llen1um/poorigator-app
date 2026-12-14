@@ -16,8 +16,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      # As in ci.yml: hidapi (through zapp-core) builds its hidraw backend against libudev.
-      - run: sudo apt-get update && sudo apt-get install -y libudev-dev
+      # As in ci.yml: libudev for hidapi (through zapp-core), WebKitGTK 4.1 for the Tauri window.
+      - run: sudo apt-get update && sudo apt-get install -y libudev-dev libwebkit2gtk-4.1-dev
       - run: cargo build --release --locked --target "$TARGET"
       - name: Package
         run: |

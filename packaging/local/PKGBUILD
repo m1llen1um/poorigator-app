@@ -13,7 +13,9 @@ pkgrel=1
 pkgdesc="A poor man's Navigator for the ZSA Voyager, powered by a Logitech M575"
 arch=('x86_64')
 license=('MIT')
-depends=('gcc-libs' 'glibc' 'libglvnd' 'libxkbcommon' 'systemd-libs' 'wayland')
+# What the binary links (readelf -d, pacman -Qo); WebKitGTK and GTK are the Tauri window's.
+depends=('cairo' 'dbus' 'gcc-libs' 'gdk-pixbuf2' 'glib2' 'glibc' 'gtk3' 'libsoup3' 'systemd-libs'
+         'webkit2gtk-4.1')
 makedepends=('cargo' 'git')
 optdepends=('hyprland: turn the M575 (rotation profiles)'
             'zsa-udev: lets your user talk to the Voyager')

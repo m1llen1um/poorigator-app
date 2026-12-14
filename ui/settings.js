@@ -7,6 +7,8 @@ const moon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.5A7.
 export function mount(section, app) {
   section.innerHTML = `
     <div class="column">
+      <h1>Settings</h1>
+      <p class="intro">How the poorigator window looks.</p>
       <h2>Appearance</h2>
       <div class="card">
         <div class="row">

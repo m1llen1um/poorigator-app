@@ -5,8 +5,8 @@ export function mount(section, app) {
   section.innerHTML = `
     <div class="column">
       <h1>Scroll</h1>
-      <p class="intro">While the scroll key is held, rolling the ball scrolls (up, down, left,
-        right) instead of moving the cursor, turned by the angle in force. Clicks still work.</p>
+      <p class="intro">While the scroll key is held, the ball scrolls instead of moving the
+        cursor.</p>
       <p class="idle" hidden></p>
       <div class="card">
         <div class="row" id="scroll-key">

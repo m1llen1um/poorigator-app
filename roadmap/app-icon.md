@@ -8,7 +8,8 @@ warm tile) is a first draft and does not look good enough.
 ## Proposal
 
 Draw a better icon and ship it in the same place, so the package, the release tarball and the
-guide's install steps pick it up unchanged.
+guide's install steps pick it up unchanged. The window's own icon, `icons/icon.png`, is rendered
+from it (`rsvg-convert -w 128 -h 128 packaging/poorigator.svg -o icons/icon.png`).
 
 ## Open questions
 
