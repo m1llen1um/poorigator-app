@@ -1,15 +1,19 @@
-//! The window's state against a fake daemon on a temporary socket. Not the real daemon code: it
-//! opens devices and Hyprland unless told otherwise through the environment.
+//! The window's Rust side against a fake daemon on a temporary socket. Not the real daemon code:
+//! it opens devices and Hyprland unless told otherwise through the environment.
 
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use super::{Link, NOT_RUNNING, status_bar};
-use crate::config::Config;
+use serde_json::{Value, json};
+
+use super::{Link, NOT_RUNNING, keep_connected};
+use crate::config::{Appearance, Config, Section, Theme};
 use crate::ipc::{self, Event, Profile, Request, Status};
 
 /// A temporary folder, removed on drop.
@@ -31,6 +35,31 @@ impl Folder {
 impl Drop for Folder {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+/// The window's Rust side; `page` gets every event the page would.
+struct Window {
+    link: Arc<Link>,
+    page: Receiver<(String, Value)>,
+}
+
+impl Window {
+    fn start(folder: &Folder) -> Window {
+        let (socket, link) = (folder.socket(), Arc::new(Link::default()));
+        let (tx, page) = mpsc::channel();
+        let shared = link.clone();
+        thread::spawn(move || {
+            keep_connected(&socket, &shared, &|name, payload| {
+                let _ = tx.send((name.to_string(), payload));
+            })
+        });
+        Window { link, page }
+    }
+    fn next(&self) -> (String, Value) {
+        self.page
+            .recv_timeout(Duration::from_secs(5))
+            .expect("a page event")
     }
 }
 
@@ -78,105 +107,144 @@ impl Fake {
     }
 }
 
-/// Polls the link until `done` holds, for at most 5 s (the link retries every second).
-fn wait(link: &mut Link, what: &str, done: impl Fn(&Link) -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(5);
-    loop {
-        link.poll();
-        if done(link) {
-            return;
-        }
-        assert!(Instant::now() < deadline, "timed out waiting for: {what}");
-        thread::sleep(Duration::from_millis(20));
-    }
+fn state(banner: Option<&str>) -> (String, Value) {
+    let snapshot = json!({ "banner": banner, "status": null, "config": null });
+    ("state".to_string(), snapshot)
+}
+
+fn connected(name: &str) -> (Folder, Window, Fake) {
+    let folder = Folder::new(name);
+    let listener = UnixListener::bind(folder.socket()).unwrap();
+    let window = Window::start(&folder);
+    let daemon = Fake::accept(listener);
+    assert_eq!(window.next(), state(None));
+    (folder, window, daemon)
 }
 
 #[test]
 fn shows_the_banner_without_a_daemon_and_hides_it_once_the_daemon_starts() {
     let folder = Folder::new("start");
-    let mut link = Link::start(folder.socket(), || {});
-    wait(&mut link, "the not-running banner", |l| {
-        l.banner() == Some(NOT_RUNNING)
-    });
+    let window = Window::start(&folder);
+    assert_eq!(window.next(), state(Some(NOT_RUNNING)));
     assert!(NOT_RUNNING.contains("systemctl --user start poorigator"));
-    assert_eq!(status_bar(link.status.as_ref())[2], "Profile: unknown");
+    assert_eq!(window.link.snapshot().banner.as_deref(), Some(NOT_RUNNING));
+    assert!(window.link.send(&Request::GetStatus).is_err());
 
     let mut daemon = Fake::accept(UnixListener::bind(folder.socket()).unwrap());
-    wait(&mut link, "the banner to go away", |l| l.banner().is_none());
+    assert_eq!(window.next(), state(None));
     daemon.push(&Event::Status(Status::default()));
     daemon.push(&Event::Config(Config::default()));
-    wait(&mut link, "the daemon's status and settings", |l| {
-        status_bar(l.status.as_ref())[2] == "Profile: regular" && l.config.is_some()
-    });
+    assert_eq!(window.next().0, "status");
+    assert_eq!(window.next().0, "config");
+    let snapshot = window.link.snapshot();
+    assert_eq!(snapshot.banner, None);
+    assert_eq!(snapshot.status, Some(Status::default()));
+    assert_eq!(snapshot.config, Some(Config::default()));
 }
 
 #[test]
-fn status_bar_follows_the_daemon_and_clears_when_it_goes_away() {
-    let folder = Folder::new("status");
-    let listener = UnixListener::bind(folder.socket()).unwrap();
-    let mut link = Link::start(folder.socket(), || {});
-    let mut daemon = Fake::accept(listener);
-
-    daemon.push(&Event::Status(Status {
+fn every_daemon_event_reaches_the_page_named_by_its_type() {
+    let (_folder, window, mut daemon) = connected("events");
+    let status = Status {
         m575_connected: Some(true),
-        voyager_connected: Some(true),
-        active_profile: Profile::Regular,
+        voyager_connected: Some(false),
         layer: Some(0),
         ..Status::default()
-    }));
-    wait(&mut link, "both devices and the profile", |l| {
-        status_bar(l.status.as_ref())
-            == [
-                "M575: connected",
-                "Voyager: connected",
-                "Profile: regular",
-                "Layer: 0",
-            ]
-    });
-
-    daemon.push(&Event::Layer { index: 2 });
-    wait(&mut link, "the new layer", |l| {
-        status_bar(l.status.as_ref())[3] == "Layer: 2"
-    });
-
-    let request = Request::SelectProfile {
-        name: Profile::VoyagerMount,
     };
-    link.send(&request);
-    assert_eq!(daemon.request(), request);
+    daemon.push(&Event::Status(status.clone()));
+    assert_eq!(
+        window.next(),
+        ("status".into(), serde_json::to_value(&status).unwrap())
+    );
+    let mut config = Config::default();
+    config.appearance.theme = Theme::Light;
+    daemon.push(&Event::Config(config.clone()));
+    let (name, payload) = window.next();
+    assert_eq!(
+        (name.as_str(), &payload["appearance"]),
+        ("config", &json!({ "theme": "light" }))
+    );
+    daemon.push(&Event::Key {
+        column: 3,
+        row: 1,
+        pressed: true,
+    });
+    assert_eq!(
+        window.next(),
+        (
+            "key".into(),
+            json!({ "column": 3, "row": 1, "pressed": true })
+        )
+    );
+    daemon.push(&Event::Error {
+        message: "no".into(),
+    });
+    assert_eq!(window.next(), ("error".into(), json!({ "message": "no" })));
+
+    // A layer also updates the status line.
+    daemon.push(&Event::Layer { index: 2 });
+    assert_eq!(window.next(), ("layer".into(), json!({ "index": 2 })));
+    let (name, payload) = window.next();
+    assert_eq!((name.as_str(), &payload["layer"]), ("status", &json!(2)));
+    assert_eq!(window.link.snapshot().status.unwrap().layer, Some(2));
 
     drop(daemon);
-    wait(&mut link, "the banner after the daemon went away", |l| {
-        l.banner().is_some() && l.status.is_none()
-    });
-    assert_eq!(status_bar(link.status.as_ref())[0], "M575: unknown");
+    let closed = "the daemon closed the connection";
+    assert_eq!(window.next(), state(Some(closed)));
+    assert_eq!(window.link.snapshot().status, None);
+    assert_eq!(window.next(), state(Some(NOT_RUNNING)));
 }
 
 #[test]
-fn status_bar_gives_the_reason_the_m575_is_not_read() {
-    let status = Status {
-        m575_connected: Some(false),
-        m575_problem: Some("found but not readable (udev rule installed?)".into()),
-        ..Status::default()
-    };
-    assert_eq!(
-        status_bar(Some(&status))[0],
-        "M575: found but not readable (udev rule installed?)"
-    );
+fn requests_from_the_page_reach_the_daemon_as_sent() {
+    let (_folder, window, mut daemon) = connected("requests");
+    // The `request` argument of the `send` command, as `ui/` writes it.
+    let sent = [
+        (
+            r#"{"type":"set_config","section":{"appearance":{"theme":"light"}}}"#,
+            Request::SetConfig {
+                section: Section::Appearance(Appearance {
+                    theme: Theme::Light,
+                }),
+            },
+        ),
+        (
+            r#"{"type":"select_profile","name":"voyager_mount"}"#,
+            Request::SelectProfile {
+                name: Profile::VoyagerMount,
+            },
+        ),
+        (
+            r#"{"type":"set_angle","degrees":35,"preview":true}"#,
+            Request::SetAngle {
+                degrees: 35,
+                preview: true,
+            },
+        ),
+    ];
+    for (json, request) in sent {
+        let parsed: Request = serde_json::from_str(json).unwrap();
+        window.link.send(&parsed).unwrap();
+        assert_eq!(daemon.request(), request);
+    }
 }
 
 #[test]
 fn a_daemon_on_another_protocol_version_asks_for_a_restart() {
     let folder = Folder::new("version");
     let listener = UnixListener::bind(folder.socket()).unwrap();
-    let mut link = Link::start(folder.socket(), || {});
+    let window = Window::start(&folder);
     let (mut daemon, _) = listener.accept().unwrap();
     let hello = Event::Hello {
         version: ipc::PROTOCOL_VERSION - 1,
     };
     daemon.write_all(ipc::line(&hello).as_bytes()).unwrap();
-    wait(&mut link, "the restart banner", |l| {
-        l.banner()
-            .is_some_and(|b| b.ends_with("restart the daemon"))
-    });
+    let (name, payload) = window.next();
+    assert_eq!(name, "state");
+    assert!(
+        payload["banner"]
+            .as_str()
+            .unwrap()
+            .ends_with("restart the daemon")
+    );
 }

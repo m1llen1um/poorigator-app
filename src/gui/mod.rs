@@ -1,25 +1,30 @@
-//! The window. It never opens a device: everything goes through the daemon's socket.
+//! The window: a Tauri web view showing the page in `ui/`. It never opens a device: everything
+//! goes through the daemon's socket.
 //!
-//! `Link` is the plain-Rust state behind the drawing (connection, last status, banner); a
-//! background thread keeps it connected. Each tab lives in its own file and gets `&mut Link`.
+//! The Rust side owns the connection. A background thread keeps it up and keeps the last status
+//! and settings for a page that has just loaded (the `state` command). Every daemon event goes to
+//! the page as a Tauri event named after its `type` (`status`, `config`, `key`, `layer`,
+//! `error`), and `state` (the whole `Snapshot`) when the connection comes or goes. The page sends
+//! any `ipc::Request` with the `send` command; the replies come back as events.
 
-mod mouse_layer;
-mod rotation;
-mod scroll;
-
+use std::env;
 use std::io;
-use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::path::Path;
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
-use eframe::egui;
+use serde::Serialize;
+use serde_json::Value;
+use tauri::{Emitter, WebviewUrl, WebviewWindowBuilder};
 
 use crate::config::Config;
-use crate::ipc::{self, Event, Profile, Request, Status, Writer};
+use crate::ipc::{self, Event, Request, Status, Writer};
 
 pub const NOT_RUNNING: &str =
     "The daemon is not running. Start it with: systemctl --user start poorigator";
+
+const CONNECTING: &str = "Connecting to the daemon...";
 
 /// How long the background thread waits between connection attempts.
 const RETRY: Duration = Duration::from_secs(1);
@@ -27,212 +32,176 @@ const RETRY: Duration = Duration::from_secs(1);
 /// Opens the window and returns when it is closed.
 pub fn run() -> Result<(), String> {
     let socket = ipc::socket_path()?;
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("poorigator")
-            .with_app_id("poorigator"),
-        ..Default::default()
-    };
-    eframe::run_native(
-        "poorigator",
-        options,
-        Box::new(|cc| {
-            let ctx = cc.egui_ctx.clone();
-            Ok(Box::new(App {
-                link: Link::start(socket, move || ctx.request_repaint()),
-                tab: Tab::Rotation,
-            }))
-        }),
-    )
-    .map_err(|e| e.to_string())
+    // Without a display tao panics; v0.1 printed this instead.
+    let no_display = ["WAYLAND_DISPLAY", "DISPLAY"]
+        .iter()
+        .all(|name| env::var_os(name).is_none_or(|value| value.is_empty()));
+    if no_display {
+        return Err(
+            "no display to open the window on: WAYLAND_DISPLAY and DISPLAY are not set".into(),
+        );
+    }
+    let link = Arc::new(Link::default());
+    tauri::Builder::default()
+        .manage(link.clone())
+        .invoke_handler(tauri::generate_handler![state, send, start_tab])
+        .setup(move |app| {
+            WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+                .title("poorigator")
+                .build()?;
+            let handle = app.handle().clone();
+            thread::spawn(move || {
+                keep_connected(&socket, &link, &|name, payload| {
+                    let _ = handle.emit(name, payload);
+                })
+            });
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .map_err(|e| e.to_string())
 }
 
-/// The window's view of the daemon.
-pub struct Link {
-    updates: Receiver<Update>,
+/// What a page that has just loaded shows; events keep it current from then on.
+#[tauri::command]
+fn state(link: tauri::State<Arc<Link>>) -> Snapshot {
+    link.snapshot()
+}
+
+/// Sends any request as the socket carries it, such as
+/// `{"type":"set_config","section":{"appearance":{"theme":"light"}}}`.
+#[tauri::command]
+fn send(link: tauri::State<Arc<Link>>, request: Request) -> Result<(), String> {
+    link.send(&request)
+}
+
+/// The tab to open on, from `POORIGATOR_TAB` (`rotation`, `mouse-layer`, `scroll`, `settings`),
+/// so a screenshot needs no click.
+#[tauri::command]
+fn start_tab() -> Option<String> {
+    env::var("POORIGATOR_TAB").ok()
+}
+
+/// The connection, shared by the commands and the background thread.
+pub struct Link(Mutex<Inner>);
+
+struct Inner {
     writer: Option<Writer>,
-    problem: Option<String>,
+    snapshot: Snapshot,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Snapshot {
+    /// What to show instead of the daemon's state; `None` while connected.
+    pub banner: Option<String>,
     /// The daemon's last status; `None` while not connected.
     pub status: Option<Status>,
     /// The daemon's settings; `None` while not connected.
     pub config: Option<Config>,
 }
 
-enum Update {
-    Up(Writer),
-    Down(String),
-    Event(Event),
+impl Default for Link {
+    fn default() -> Link {
+        Link(Mutex::new(Inner {
+            writer: None,
+            snapshot: Snapshot {
+                banner: Some(CONNECTING.into()),
+                status: None,
+                config: None,
+            },
+        }))
+    }
 }
 
 impl Link {
-    /// Connects in the background and keeps reconnecting. `wake` runs after every update, so the
-    /// window can repaint.
-    pub fn start(socket: PathBuf, wake: impl Fn() + Send + 'static) -> Link {
-        let (tx, updates) = mpsc::channel();
-        thread::spawn(move || keep_connected(&socket, &tx, &wake));
-        Link {
-            updates,
-            writer: None,
-            problem: None,
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.0
+            .lock()
+            .expect("no code panics while holding the link")
+    }
+
+    pub fn snapshot(&self) -> Snapshot {
+        self.lock().snapshot.clone()
+    }
+
+    /// Fails while not connected (the banner says so).
+    pub fn send(&self, request: &Request) -> Result<(), String> {
+        let mut inner = self.lock();
+        let writer = inner.writer.as_mut().ok_or("not connected to the daemon")?;
+        writer.send(request).map_err(|e| e.to_string())
+    }
+
+    /// Keeps the snapshot current; returns the page events for one daemon event.
+    fn apply(&self, event: Event) -> Vec<(String, Value)> {
+        let mut events = vec![page_event(&event)];
+        let snapshot = &mut self.lock().snapshot;
+        match event {
+            Event::Status(status) => snapshot.status = Some(status),
+            Event::Config(config) => snapshot.config = Some(config),
+            // The status line follows the layer whether the daemon pushes `layer`, `status`, or both.
+            Event::Layer { index } => {
+                if let Some(status) = &mut snapshot.status {
+                    status.layer = Some(index);
+                    events.push(page_event(&Event::Status(status.clone())));
+                }
+            }
+            _ => {}
+        }
+        events
+    }
+
+    /// Starts over with a new connection, or none; tells the page (the `state` event) when the
+    /// banner changes. While retrying every second it stays the same.
+    fn reset(&self, writer: Option<Writer>, banner: Option<String>, emit: &dyn Fn(&str, Value)) {
+        let mut inner = self.lock();
+        inner.writer = writer;
+        let changed = inner.snapshot.banner != banner;
+        inner.snapshot = Snapshot {
+            banner,
             status: None,
             config: None,
-        }
-    }
-
-    /// Applies what the background thread received. Called once per frame.
-    pub fn poll(&mut self) {
-        while let Ok(update) = self.updates.try_recv() {
-            match update {
-                Update::Up(writer) => {
-                    self.writer = Some(writer);
-                    self.problem = None;
-                }
-                Update::Down(problem) => {
-                    self.writer = None;
-                    self.problem = Some(problem);
-                    self.status = None;
-                    self.config = None;
-                }
-                Update::Event(Event::Status(status)) => self.status = Some(status),
-                Update::Event(Event::Config(config)) => self.config = Some(config),
-                Update::Event(Event::Layer { index }) => {
-                    if let Some(status) = &mut self.status {
-                        status.layer = Some(index);
-                    }
-                }
-                Update::Event(_) => {}
-            }
-        }
-    }
-
-    /// What to show instead of the daemon's state; `None` while connected.
-    pub fn banner(&self) -> Option<&str> {
-        match (&self.writer, &self.problem) {
-            (Some(_), _) => None,
-            (None, Some(problem)) => Some(problem),
-            (None, None) => Some("Connecting to the daemon..."),
-        }
-    }
-
-    /// Sends a request; dropped while not connected (the banner says so). Replies arrive through
-    /// `poll`.
-    pub fn send(&mut self, request: &Request) {
-        if let Some(writer) = &mut self.writer
-            && writer.send(request).is_err()
-        {
-            self.writer = None;
+        };
+        let snapshot = serde_json::to_value(&inner.snapshot).expect("the snapshot always encodes");
+        drop(inner);
+        if changed {
+            emit("state", snapshot);
         }
     }
 }
 
-/// Runs until the window is gone.
-fn keep_connected(socket: &Path, tx: &Sender<Update>, wake: &dyn Fn()) {
-    let send = |update| {
-        let _ = tx.send(update);
-        wake();
-    };
+/// A daemon event as the page hears it: named after its `type`, the other fields as the payload.
+fn page_event(event: &Event) -> (String, Value) {
+    let mut payload = serde_json::to_value(event).expect("protocol types always encode");
+    let name = payload
+        .as_object_mut()
+        .and_then(|fields| fields.remove("type"))
+        .and_then(|name| name.as_str().map(String::from))
+        .expect("every event has a type");
+    (name, payload)
+}
+
+/// Runs until the program ends.
+fn keep_connected(socket: &Path, link: &Link, emit: &dyn Fn(&str, Value)) {
     loop {
-        let e = connection(socket, &send).unwrap_err();
+        let e = connection(socket, link, emit).unwrap_err();
         let problem = match e.kind() {
             io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused => NOT_RUNNING.to_string(),
             _ => e.to_string(),
         };
-        if tx.send(Update::Down(problem)).is_err() {
-            return;
-        }
-        wake();
+        link.reset(None, Some(problem), emit);
         thread::sleep(RETRY);
     }
 }
 
 /// One connection, until it fails.
-fn connection(socket: &Path, send: &dyn Fn(Update)) -> io::Result<()> {
+fn connection(socket: &Path, link: &Link, emit: &dyn Fn(&str, Value)) -> io::Result<()> {
     let (mut writer, mut reader) = ipc::connect(socket)?;
     writer.send(&Request::GetStatus)?;
     writer.send(&Request::GetConfig)?;
-    send(Update::Up(writer));
+    link.reset(Some(writer), None, emit);
     loop {
-        send(Update::Event(reader.recv()?));
-    }
-}
-
-/// The status bar's four fields.
-pub fn status_bar(status: Option<&Status>) -> [String; 4] {
-    let device = |connected: Option<bool>| match connected {
-        Some(true) => "connected",
-        Some(false) => "not connected",
-        None => "unknown",
-    };
-    let profile = match status.map(|s| s.active_profile) {
-        Some(Profile::Regular) => "regular",
-        Some(Profile::VoyagerMount) => "Voyager mount",
-        None => "unknown",
-    };
-    let layer = status
-        .and_then(|s| s.layer)
-        .map_or("unknown".to_string(), |l| l.to_string());
-    // The daemon's reason (found but not readable) says more than "not connected".
-    let m575 = status
-        .and_then(|s| s.m575_problem.as_deref())
-        .unwrap_or_else(|| device(status.and_then(|s| s.m575_connected)));
-    [
-        format!("M575: {m575}"),
-        format!(
-            "Voyager: {}",
-            device(status.and_then(|s| s.voyager_connected))
-        ),
-        format!("Profile: {profile}"),
-        format!("Layer: {layer}"),
-    ]
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Tab {
-    Rotation,
-    MouseLayer,
-    Scroll,
-}
-
-struct App {
-    link: Link,
-    tab: Tab,
-}
-
-impl eframe::App for App {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        self.link.poll();
-        egui::Panel::top("tabs").show(ui, |ui| {
-            let warn = ui.visuals().warn_fg_color;
-            if let Some(banner) = self.link.banner() {
-                ui.colored_label(warn, banner);
-            }
-            let config_problem = self
-                .link
-                .status
-                .as_ref()
-                .and_then(|s| s.config_problem.as_ref());
-            if let Some(problem) = config_problem {
-                ui.colored_label(warn, format!("Settings file: {problem}"));
-            }
-            ui.horizontal(|ui| {
-                ui.selectable_value(&mut self.tab, Tab::Rotation, "Rotation");
-                ui.selectable_value(&mut self.tab, Tab::MouseLayer, "Mouse layer");
-                ui.selectable_value(&mut self.tab, Tab::Scroll, "Scroll");
-            });
-        });
-        egui::Panel::bottom("status").show(ui, |ui| {
-            ui.horizontal(|ui| {
-                for field in status_bar(self.link.status.as_ref()) {
-                    ui.label(field);
-                    ui.separator();
-                }
-            });
-        });
-        egui::CentralPanel::default().show(ui, |ui| match self.tab {
-            Tab::Rotation => rotation::show(ui, &mut self.link),
-            Tab::MouseLayer => mouse_layer::show(ui, &mut self.link),
-            Tab::Scroll => scroll::show(ui, &mut self.link),
-        });
+        for (name, payload) in link.apply(reader.recv()?) {
+            emit(&name, payload);
+        }
     }
 }
 

@@ -28,6 +28,9 @@ threshold = 10        # ball counts in 100 ms, per axis (QMK's auto mouse defaul
 [scroll]
 speed = 1.0
 # key = { column = 0, row = 0 }
+
+[appearance]
+theme = "dark"        # or "light": every open window follows
 "#;
 
 /// The allowed `scroll.speed`.
@@ -44,6 +47,7 @@ pub struct Config {
     pub profiles: Profiles,
     pub mouse_layer: MouseLayer,
     pub scroll: Scroll,
+    pub appearance: Appearance,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -94,6 +98,21 @@ pub struct Scroll {
     pub key: Option<Key>,
 }
 
+/// The window's look.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Appearance {
+    pub theme: Theme,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Theme {
+    Light,
+    #[default]
+    Dark,
+}
+
 /// A Voyager key by position, as `zapp-core` reports it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Key {
@@ -109,6 +128,7 @@ pub enum Section {
     Profiles(Profiles),
     MouseLayer(MouseLayer),
     Scroll(Scroll),
+    Appearance(Appearance),
 }
 
 impl Default for M575 {
@@ -158,6 +178,7 @@ impl Config {
             Section::Profiles(s) => self.profiles = s,
             Section::MouseLayer(s) => self.mouse_layer = s,
             Section::Scroll(s) => self.scroll = s,
+            Section::Appearance(s) => self.appearance = s,
         }
     }
 
@@ -278,6 +299,7 @@ mod tests {
         let config: Config = toml::from_str("[profiles]\nregular = 35\n").unwrap();
         assert_eq!(config.profiles.regular, 35);
         assert_eq!(config.mouse_layer.delay_ms, 650);
+        assert_eq!(config.appearance.theme, Theme::Dark);
     }
 
     #[test]

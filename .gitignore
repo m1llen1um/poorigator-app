@@ -20,3 +20,6 @@
 /packaging/local/src/
 /packaging/local/pkg/
 /packaging/local/*.pkg.tar.*
+
+# Tauri writes its schemas here on every build
+/gen/

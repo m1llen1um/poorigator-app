@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>poorigator</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<nav class="tabs">
+  <button data-tab="rotation">Rotation</button>
+  <button data-tab="mouse-layer">Mouse layer</button>
+  <button data-tab="scroll">Scroll</button>
+  <button data-tab="settings">Settings</button>
+</nav>
+<p class="banner" id="banner" hidden></p>
+<p class="banner" id="config-problem" hidden></p>
+<!-- Each tab's content comes from its module (rotation.js, ...): this file needs no edit for it. -->
+<main>
+  <section id="rotation" hidden></section>
+  <section id="mouse-layer" hidden></section>
+  <section id="scroll" hidden></section>
+  <section id="settings" hidden></section>
+</main>
+<footer class="status" id="status"></footer>
+</body>
+</html>

@@ -1,0 +1,367 @@
+/* The one stylesheet. Colours are custom properties, one set per theme (<html data-theme>), the
+   peach-orange accent in both. Shared parts first, then one section per tab at the end. */
+
+@font-face {
+  font-family: "Inter";
+  src: url("fonts/InterVariable.woff2") format("woff2");
+  font-weight: 100 900;
+}
+
+:root {
+  color-scheme: dark;
+  --accent: #fcac7e;
+  --accent-strong: #fcac7e; /* underline, outline of an "on" control */
+  --on-accent: #1f1208; /* text and knobs on the accent */
+  --bg: #0a0615;
+  --bar: #0b051c;
+  --bar-line: #1b1530;
+  --card: #120c24;
+  --line: #262040;
+  --control: #0c0817;
+  --text: #e9e9ee;
+  --muted: #8d88a0;
+  --off: #8d88a0; /* a switch that is off */
+  --danger: #f97066;
+  --hover: rgb(255 255 255 / 6%);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --accent-strong: #d9662a;
+  --on-accent: #2a1508;
+  --bg: #ffffff;
+  --bar: #ffffff;
+  --bar-line: #d8d8dc;
+  --card: #ffffff;
+  --line: #d8d8dc;
+  --control: #ffffff;
+  --text: #1c1c1f;
+  --muted: #6a6a73;
+  --off: #6f6f78;
+  --danger: #b42318;
+  --hover: rgb(0 0 0 / 4%);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.45 "Inter", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---- Shell: tab bar, banners, page column, status line ---- */
+
+.tabs {
+  flex: none;
+  display: flex;
+  gap: 4px;
+  padding: 0 14px;
+  background: var(--bar);
+  border-bottom: 1px solid var(--bar-line);
+}
+
+.tabs button {
+  padding: 12px 12px 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.tabs button:hover,
+.tabs button[aria-selected="true"] {
+  color: var(--text);
+}
+
+.tabs button[aria-selected="true"] {
+  font-weight: 600;
+  border-bottom-color: var(--accent-strong);
+}
+
+.tabs button:focus-visible {
+  outline-offset: -2px;
+}
+
+.banner {
+  flex: none;
+  margin: 0;
+  padding: 10px 24px;
+  border-bottom: 1px solid var(--accent-strong);
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+  text-align: center;
+}
+
+main {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.column {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 40px 24px 48px;
+}
+
+h1 {
+  margin: 0 0 12px;
+  font-size: 28px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+h2 {
+  margin: 40px 0 12px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+h1 + h2,
+.column > h2:first-child {
+  margin-top: 0;
+}
+
+.empty {
+  color: var(--muted);
+}
+
+.status {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  padding: 8px 24px;
+  background: var(--bar);
+  border-top: 1px solid var(--bar-line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.status b {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin: 0 7px 1px 0;
+  border-radius: 50%;
+  background: var(--off);
+}
+
+.dot.on {
+  background: var(--accent-strong);
+}
+
+/* ---- Parts for the tabs: card, row, label, segmented control, switch, button, field ---- */
+
+/* <div class="card"> holding <div class="row">s: the name and hint left, the control right. */
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 54px;
+  padding: 14px 18px;
+}
+
+.row + .row {
+  border-top: 1px solid var(--line);
+}
+
+.row > :first-child {
+  flex: 1;
+}
+
+.name {
+  font-weight: 500;
+  font-size: 15px;
+}
+
+.hint {
+  margin-top: 2px;
+  color: var(--muted);
+}
+
+/* A small heading over a list, like "LINKED LAYERS". */
+.label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* <div class="segmented"> of buttons; the chosen one has aria-checked="true". */
+.segmented {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--control);
+}
+
+.segmented button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.segmented button:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.segmented button[aria-checked="true"] {
+  border-color: var(--accent-strong);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.segmented button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.segmented svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* <input type="checkbox" class="switch">: a pill, peach when on. */
+.switch {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 42px;
+  height: 24px;
+  margin: 0;
+  border: 2px solid var(--off);
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.switch::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--off);
+  transition: transform 0.15s, background 0.15s;
+}
+
+.switch:checked {
+  border-color: var(--accent-strong);
+  background: var(--accent);
+}
+
+.switch:checked::before {
+  transform: translateX(18px);
+  background: var(--on-accent);
+}
+
+.switch:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* <button class="button">, outlined; "button danger" in red. */
+.button {
+  flex: none;
+  padding: 5px 12px;
+  border: 2px solid var(--text);
+  border-radius: 4px;
+  background: none;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.button.danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+/* <input class="field">: a number or text box. */
+.field {
+  width: 96px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--control);
+  color: var(--text);
+  font: inherit;
+}
+
+.field:focus {
+  border-color: var(--accent-strong);
+  outline: none;
+}
+
+/* ---- Rotation tab (card 24) ---- */
+
+/* ---- Settings tab: only the parts above ---- */
+
+/* ---- Mouse layer tab (card 25) ---- */
+
+/* ---- Scroll tab (card 25) ---- */

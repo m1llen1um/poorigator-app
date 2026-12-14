@@ -59,7 +59,8 @@ launcher. Two notes from "Install from source" below apply here too: the Voyager
 
 ## Install from source
 
-You need Rust (`rustup`, stable) and this repository's folder. From that folder:
+You need Rust (`rustup`, stable), WebKitGTK 4.1 for the window (`sudo pacman -S webkit2gtk-4.1`;
+Keymapp needs it too, so you may have it) and this repository's folder. From that folder:
 
 1. Build and install the binary into `~/.cargo/bin`:
 
@@ -140,8 +141,9 @@ Run `poorigator` (or pick it in the app launcher). Without a daemon the window s
 start it with `systemctl --user start poorigator`, and the banner goes away within a few seconds,
 without reopening the window.
 
-The status bar at the bottom shows whether the M575 and the Voyager are connected, the active
-rotation profile and the Voyager's current layer.
+The status line at the bottom shows whether the M575 and the Voyager are connected (or why the
+M575 is not read), the active rotation profile, with "(Automatic)" when the Voyager picks it, and
+the Voyager's current layer.
 
 Then tell poorigator about your Oryx setup:
 
@@ -155,12 +157,15 @@ Then tell poorigator about your Oryx setup:
 5. In the Rotation tab, click **Voyager mount**, drag the dial to the angle your M575 sits at on
    the mount, and click **Save to Voyager mount**.
 
-Try it: roll the ball and the status bar's layer changes to the mouse layer, then back about
+Try it: roll the ball and the status line's layer changes to the mouse layer, then back about
 650 ms after the ball stops. Hold the scroll key and roll: the page scrolls.
 
 The window's class and app id are `poorigator`, for Hyprland window rules.
 
 ## The tabs
+
+The window has four tabs, **Rotation**, **Mouse layer**, **Scroll** and **Settings**, in a dark or
+a light theme.
 
 ### Rotation
 
@@ -233,6 +238,12 @@ setting uses that name. The M575 is held only while the key is down: if the Voya
 or the daemon stops or crashes, while the key is down, the M575 moves the cursor again at once. A
 button held when you let go of the scroll key is let go with it.
 
+### Settings
+
+- **Theme**: **Light** or **Dark** (dark by default). The choice is saved in the settings file and
+  every open poorigator window follows at once. While the daemon is not running a window keeps the
+  theme it has; one opened then starts dark.
+
 ## Settings file
 
 `~/.config/poorigator/config.toml` (or under `$XDG_CONFIG_HOME`). The daemon writes it with the
@@ -255,6 +266,7 @@ is "regular" (in Automatic the Voyager then picks it).
 | `mouse_layer.threshold` | `10` | Ball counts along one axis within 100 ms before the layer switches. | Mouse layer |
 | `scroll.key` | unset | The scroll key, `{ column = 0, row = 0 }`. Unset, scrolling is idle. | Scroll |
 | `scroll.speed` | `1.0` | How far a roll scrolls, from 0.01 to 100. | Scroll |
+| `appearance.theme` | `"dark"` | The window's theme, `"dark"` or `"light"`. | Settings |
 
 If the file cannot be read, the daemon keeps it untouched, runs with the defaults and the window
 shows "Settings file: ..." with the problem: fix the file, then restart the daemon.
